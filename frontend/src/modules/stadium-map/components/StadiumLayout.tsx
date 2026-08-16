@@ -65,12 +65,14 @@ export default function StadiumLayout({
   // Mô phỏng dáng trống cổ: miệng → cổ thắt nhẹ → tang phình bầu → eo thon → chân loe
   const DRUM = { cx: 500, cy: 360, segs: 36 };
   const RINGS = [
-    // [y, rx, ry] — từ miệng (trên) xuống chân (dưới) — Điều chỉnh cân đối, bo tròn trơn tru để không bị lồi cánh ở hai hông
+    // [y, rx, ry] — từ miệng (trên) xuống chân (dưới)
+    // Tọa độ rx, ry được hiệu chỉnh toán học theo tỉ lệ phối cảnh (perspective) 
+    // để bù trừ độ phóng đại góc nghiêng 3D, giúp trống thon gọn, thẳng dáng, không lồi cánh ở hai hông.
     { y: 330, rx: 460, ry: 320 }, // 0: Miệng trống (Top Hoop)
-    { y: 362, rx: 452, ry: 314 }, // 1: Cổ trống (Neck) — thắt nhẹ, lắp đầy phần khuyết
-    { y: 412, rx: 458, ry: 318 }, // 2: Tang trống (Chest) — phình nhẹ, xóa phần lồi
-    { y: 486, rx: 446, ry: 310 }, // 3: Eo trống (Waist) — thon nhẹ vừa phải
-    { y: 548, rx: 460, ry: 320 }, // 4: Chân trống (Base) — loe bằng miệng trống
+    { y: 362, rx: 440, ry: 306 }, // 1: Cổ trống (Neck) — thắt nhẹ, bù phối cảnh
+    { y: 412, rx: 430, ry: 298 }, // 2: Tang trống (Chest) — phình bầu nhẹ, bù phối cảnh
+    { y: 486, rx: 394, ry: 274 }, // 3: Eo trống (Waist) — thon gọn, bù phối cảnh
+    { y: 548, rx: 385, ry: 268 }, // 4: Chân trống (Base) — chân đế loe thẳng đứng, bù phối cảnh
   ];
   const ringPoints = RINGS.map((r) =>
     Array.from({ length: DRUM.segs + 1 }, (_, i) => {
@@ -156,8 +158,8 @@ export default function StadiumLayout({
   // 4 quai xách kép (twisted rope handles) bằng đồng nối từ tang xuống eo trống
   // Vị trí ở sườn trái và phải (góc góc của tang phình bầu)
   const HANDLE_SPECS = [
-    { x: 75, y: 426, dir: -1 }, // sát sườn trái
-    { x: 925, y: 426, dir: 1 },  // sát sườn phải
+    { x: 102, y: 426, dir: -1 }, // sát sườn trái (hiệu chỉnh theo tang trống mới)
+    { x: 898, y: 426, dir: 1 },  // sát sườn phải (hiệu chỉnh theo tang trống mới)
   ];
   const handles = HANDLE_SPECS.map((h, hi) => {
     // Mỗi móc quai gồm 2 sợi xoắn song song
@@ -320,7 +322,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER A: THÂN TRỐNG ĐỒNG 5 TẦNG (miệng → cổ → tang bầu → eo → chân)
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)` }} className="drum-3d-body">
+      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }} className="drum-3d-body">
         {/* Bóng đổ lớn dưới chân trống - chỉ vẽ nửa dưới (bottom half) để tránh bóng loang ngược lên eo */}
         <path
           d={`M ${DRUM.cx - (RINGS[4].rx + 14)},${RINGS[4].y + 24} A ${RINGS[4].rx + 14},${RINGS[4].ry + 10} 0 0,1 ${DRUM.cx + (RINGS[4].rx + 14)},${RINGS[4].y + 24} Z`}
@@ -427,7 +429,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER C: VÁCH GIẾNG SÂU + KHÁN ĐÀI BẬC THANG (stepped tiers)
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)` }} className="drum-inner-slope" clipPath="url(#mouthInnerClip)">
+      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }} className="drum-inner-slope" clipPath="url(#mouthInnerClip)">
         {/* Dải vách dốc nghiêng nối từ miệng xuống đáy lòng chảo */}
         {slopedWallPolygons.map((pts, i) => {
           const wallShades = [
@@ -560,7 +562,7 @@ export default function StadiumLayout({
           Vẽ sau Layer A & Layer C để mặt miệng trống đè lên cả hông trống và lòng chảo vách dốc,
           triệt tiêu hoàn toàn hiện tượng khuyết miệng hay lòi râu ria.
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)` }} className="drum-mouth-rim">
+      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }} className="drum-mouth-rim">
         {/* Mặt vành miệng trống hình ellipse ngoài cùng */}
         <ellipse
           cx={DRUM.cx}
@@ -613,7 +615,7 @@ export default function StadiumLayout({
           LAYER D: KHÁN ĐÀI BÁT GIÁC - CHÌM SÂU HOẮM GIỮA LÒNG TRỐNG (Z = -80px)
           Cắt gọn bằng clipPath miệng trống để triệt tiêu việc trượt lún lòi ra ngoài khi nghiêng 3D
           ============================================================ */}
-      <g style={{ transform: `translateZ(-80px)` }} clipPath="url(#mouthInnerClip)">
+      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }} clipPath="url(#mouthInnerClip)">
         {/* Nền khán đài bát giác bo tròn lún sâu */}
         <path
           d={clipOctPath}
@@ -647,6 +649,29 @@ export default function StadiumLayout({
                   strokeLinejoin="round"
                 />
               </g>
+            );
+          })}
+
+          {/* Vẽ thêm các hàng ghế bát giác đồng tâm trên khán đài để tạo hiệu ứng cầu thang cách đều */}
+          {[1, 2, 3, 4].map((idx) => {
+            const ratio = scaleRatio - (scaleRatio - 0.42) * (idx / 5);
+            const pts = OCTAGON_POINTS.map((p) => {
+              const x = centerX + (p[0] - centerX) * ratio;
+              const y = centerY + (p[1] - centerY) * ratio;
+              return [x, y] as [number, number];
+            });
+            const pathStr = roundedPath(pts, 28 * (ratio / scaleRatio));
+            return (
+              <path
+                key={`stadium-row-${idx}`}
+                d={pathStr}
+                fill="none"
+                stroke="#e9c46a"
+                strokeWidth={0.75}
+                strokeDasharray="4 6"
+                opacity={0.35 - idx * 0.05}
+                pointerEvents="none"
+              />
             );
           })}
 
@@ -761,7 +786,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER E: CẢNH BÁO LỬA & KHÓI 3D BỐC CAO VÚT TỪ LÒNG GIẾNG (Z = -50px)
           ============================================================ */}
-      <g style={{ transform: `translateZ(-50px)` }}>
+      <g style={{ transform: `translateZ(-50px)`, transformOrigin: "500px 450px" }}>
         {ZONES.map(({ zone, cx, cy }) => {
           const alerts = zoneAlerts[zone] || [];
           const activeAlerts = alerts.filter((a) => a.state !== "resolved");
@@ -904,7 +929,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER F: PITCH SÂN CỎ - CHÌM SÂU GIỮA LÒNG CHẢO (Z = -40px)
           ============================================================ */}
-      <g className="glow-pitch" style={{ transform: `translateZ(-40px)` }}>
+      <g className="glow-pitch" style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }}>
         <rect
           x={SCALED_PITCH.x}
           y={SCALED_PITCH.y}
@@ -972,7 +997,7 @@ export default function StadiumLayout({
       </g>
 
       {/* ===== Layer G: Camera dots (Nổi lên từ lòng giếng sâu) ===== */}
-      <g style={{ transform: `translateZ(10px)` }}>{children}</g>
+      <g style={{ transform: `translateZ(-50px)`, transformOrigin: "500px 450px" }}>{children}</g>
     </svg>
   );
 }
