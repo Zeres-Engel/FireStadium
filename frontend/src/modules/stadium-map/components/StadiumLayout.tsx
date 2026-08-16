@@ -517,6 +517,28 @@ export default function StadiumLayout({
                 opacity={0.5 * depthFade}
                 pointerEvents="none"
               />
+              {/* Vẽ thêm các hàng ghế ngồi phụ (seating rows) trên mặt bậc thang để tạo hiệu ứng cầu thang khán đài thực tế */}
+              {[1, 2].map((rowIdx) => {
+                const rf = rowIdx / 3;
+                const rowRx = rx - (rx - rNext) * rf;
+                const rowRy = ry - (ry - rnY) * rf;
+                const rowCy = cyTread + (cyRiser - cyTread) * rf;
+                return (
+                  <ellipse
+                    key={`tier-${tier}-row-${rowIdx}`}
+                    cx={DRUM.cx}
+                    cy={rowCy}
+                    rx={rowRx}
+                    ry={rowRy}
+                    fill="none"
+                    stroke="#e9c46a"
+                    strokeWidth={0.75}
+                    strokeDasharray="3 5"
+                    opacity={0.35 * depthFade}
+                    pointerEvents="none"
+                  />
+                );
+              })}
               {/* mặt vách đứng dưới bậc (bóng tối) */}
               <ellipse
                 cx={DRUM.cx}
@@ -589,8 +611,9 @@ export default function StadiumLayout({
 
       {/* ============================================================
           LAYER D: KHÁN ĐÀI BÁT GIÁC - CHÌM SÂU HOẮM GIỮA LÒNG TRỐNG (Z = -80px)
+          Cắt gọn bằng clipPath miệng trống để triệt tiêu việc trượt lún lòi ra ngoài khi nghiêng 3D
           ============================================================ */}
-      <g style={{ transform: `translateZ(-80px)` }}>
+      <g style={{ transform: `translateZ(-80px)` }} clipPath="url(#mouthInnerClip)">
         {/* Nền khán đài bát giác bo tròn lún sâu */}
         <path
           d={clipOctPath}
