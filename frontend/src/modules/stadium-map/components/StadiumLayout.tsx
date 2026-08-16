@@ -67,9 +67,9 @@ export default function StadiumLayout({
   const RINGS = [
     // [y, rx, ry] — từ miệng (trên) xuống chân (dưới) — Điều chỉnh cân đối, bo tròn trơn tru để không bị lồi cánh ở hai hông
     { y: 330, rx: 460, ry: 320 }, // 0: Miệng trống (Top Hoop)
-    { y: 362, rx: 444, ry: 308 }, // 1: Cổ trống (Neck) — thắt nhẹ
-    { y: 412, rx: 472, ry: 326 }, // 2: Tang trống (Chest) — phình to vừa phải, tạo dáng tròn tự nhiên
-    { y: 486, rx: 432, ry: 300 }, // 3: Eo trống (Waist) — thon nhẹ vừa phải
+    { y: 362, rx: 452, ry: 314 }, // 1: Cổ trống (Neck) — thắt nhẹ, lắp đầy phần khuyết
+    { y: 412, rx: 458, ry: 318 }, // 2: Tang trống (Chest) — phình nhẹ, xóa phần lồi
+    { y: 486, rx: 446, ry: 310 }, // 3: Eo trống (Waist) — thon nhẹ vừa phải
     { y: 548, rx: 460, ry: 320 }, // 4: Chân trống (Base) — loe bằng miệng trống
   ];
   const ringPoints = RINGS.map((r) =>
