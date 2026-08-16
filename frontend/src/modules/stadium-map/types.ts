@@ -13,7 +13,7 @@ export type Zone =
 export interface CameraMeta {
   id: string;
   name: string;
-  zone: Zone;
+  zones: Zone[];
   x: number;
   y: number;
 }

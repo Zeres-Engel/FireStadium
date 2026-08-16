@@ -19,7 +19,7 @@ export default function CameraDetailPlaceholder() {
             ← Back
           </button>
           <h1 className="topbar__title">
-            {cam ? `${cam.name} · ${cam.zone}` : "Unknown camera"}
+            {cam ? `${cam.name} · ${cam.zones.join(", ")}` : "Unknown camera"}
           </h1>
         </div>
         <div className="topbar__right">
@@ -48,7 +48,7 @@ export default function CameraDetailPlaceholder() {
               <dt>Name</dt>
               <dd>{cam?.name ?? "—"}</dd>
               <dt>Zone</dt>
-              <dd>{cam?.zone ?? "—"}</dd>
+              <dd>{cam ? cam.zones.join(", ") : "—"}</dd>
               <dt>Status</dt>
               <dd>
                 <span style={{ color: "#22c55e" }}>●</span> Online

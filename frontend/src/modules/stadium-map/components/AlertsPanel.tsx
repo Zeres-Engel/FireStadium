@@ -52,7 +52,9 @@ export default function AlertsPanel({ alerts, onGoToCamera, className = "" }: Pr
                 </div>
                 <div className="alert-item__cam">
                   {cam?.name ?? a.cameraId}
-                  <span className="alert-item__zone"> · {cam?.zone}</span>
+                  <span className="alert-item__zone">
+                    {" "}· {(cam?.zones ?? []).join(", ")}
+                  </span>
                 </div>
                 <div className="alert-item__meta">
                   <span className="alert-item__conf">

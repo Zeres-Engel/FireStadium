@@ -49,7 +49,7 @@ export default function CameraDot({ camera, state, layerZ = 0, onClick }: Props)
       onClick={() => onClick(camera.id)}
       role="button"
     >
-      <title>{`${camera.name} · ${camera.zone}\n${alert ? `${alert.type.toUpperCase()} ${Math.round(alert.confidence * 100)}%` : status}`}</title>
+      <title>{`${camera.name} · ${camera.zones.join(", ")}\n${alert ? `${alert.type.toUpperCase()} ${Math.round(alert.confidence * 100)}%` : status}`}</title>
 
       {/* đường nối dọc xuống sàn */}
       <line

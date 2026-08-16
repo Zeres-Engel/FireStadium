@@ -286,6 +286,20 @@ export const ZONE_DIVIDERS: [Pt, Pt][] = [
 // ===================== 40 CAMERA =====================
 const pad = (n: number) => String(n).padStart(3, "0");
 
+// Thứ tự zone khép kín theo vòng tròn khán đài: top(1,2,3) right(4,5) bottom(6,7,8) left(9,10)
+const ZONE_ORDER: Zone[] = [
+  "Zone 1",
+  "Zone 2",
+  "Zone 3",
+  "Zone 4",
+  "Zone 5",
+  "Zone 6",
+  "Zone 7",
+  "Zone 8",
+  "Zone 9",
+  "Zone 10",
+];
+
 export const CAMERAS: CameraMeta[] = [];
 
 ZONES.forEach((z, zi) => {
@@ -303,11 +317,17 @@ ZONES.forEach((z, zi) => {
     // Scale tọa độ camera nhỏ lại 0.82 hướng về tâm [500, 360] để lọt vào lòng chảo chìm sâu
     const x = 500 + (rawX - 500) * 0.82;
     const y = 360 + (rawY - 360) * 0.82;
-    
+
+    // Các camera ngoài cùng (oi 0 hoặc 3) quét thêm 1 zone liền kề để thể hiện multi-zone
+    const primary = z.zone;
+    const adjacent = ZONE_ORDER[(zi + 1) % ZONE_ORDER.length];
+    const zones: Zone[] =
+      oi === 0 || oi === 3 ? [primary, adjacent] : [primary];
+
     CAMERAS.push({
       id: `cam-${pad(zi * 4 + oi + 1)}`,
       name: `cam-${pad(zi * 4 + oi + 1)}`,
-      zone: z.zone,
+      zones,
       x,
       y,
     });

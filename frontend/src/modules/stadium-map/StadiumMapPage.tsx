@@ -5,11 +5,10 @@ import { CAMERAS, cameraById } from "./data/cameraPositions";
 import { buildInitialCameraStates } from "./mock/mockAlerts";
 import { useAlertSimulator } from "./mock/useAlertSimulator";
 import StadiumLayout from "./components/StadiumLayout";
-import CameraDot from "./components/CameraDot";
 import LeftPanel from "./components/LeftPanel";
 import AlertsPanel from "./components/AlertsPanel";
 import BronzeLogo from "./components/BronzeLogo";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Box, Grid3X3 } from "lucide-react";
 
 // Góc nghiêng mặc định khi chưa di chuột vào
 const DEFAULT_ROT = { x: 55, z: -25 };
@@ -30,6 +29,9 @@ export default function StadiumMapPage() {
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
   const [zoom, setZoom] = useState(1.0);
+
+  // Chế độ hiển thị: 2D phẳng (click vào thân trống để chuyển) / 3D nghiêng
+  const [is2D, setIs2D] = useState(false);
 
   useAlertSimulator(10000);
 
@@ -57,6 +59,7 @@ export default function StadiumMapPage() {
     if (!el) return;
 
     const handleMove = (e: MouseEvent) => {
+      if (is2D) return;
       const rect = el.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / rect.width - 0.5; // -0.5..0.5
       const ny = (e.clientY - rect.top) / rect.height - 0.5;
@@ -77,10 +80,12 @@ export default function StadiumMapPage() {
       el.removeEventListener("mousemove", handleMove);
       el.removeEventListener("mouseleave", handleLeave);
     };
-  }, []);
+  }, [is2D]);
 
   const mapTransform = {
-    transform: `rotateX(${rot.x.toFixed(1)}deg) rotateZ(${rot.z.toFixed(1)}deg) scale(${zoom.toFixed(2)})`,
+    transform: is2D
+      ? `rotateX(0deg) rotateZ(0deg) scale(${zoom.toFixed(2)})`
+      : `rotateX(${rot.x.toFixed(1)}deg) rotateZ(${rot.z.toFixed(1)}deg) scale(${zoom.toFixed(2)})`,
   };
 
   const alerts = useMemo(
@@ -92,13 +97,16 @@ export default function StadiumMapPage() {
   const zoneAlerts = useMemo(() => {
     const map = {} as Record<Zone, CameraAlert[]>;
     for (const s of Object.values(cameraStates)) {
-      if (s.alert && s.alert.state !== "resolved") {
-        const cam = cameraById(s.alert.cameraId);
+      const a = s.alert;
+      if (a && a.state !== "resolved") {
+        const cam = cameraById(a.cameraId);
         if (cam) {
-          if (!map[cam.zone]) {
-            map[cam.zone] = [];
-          }
-          map[cam.zone].push(s.alert);
+          cam.zones.forEach((zone) => {
+            if (!map[zone]) {
+              map[zone] = [];
+            }
+            map[zone].push(a);
+          });
         }
       }
     }
@@ -110,7 +118,7 @@ export default function StadiumMapPage() {
     for (const s of Object.values(cameraStates)) {
       if (s.alert) {
         const cam = cameraById(s.alert.cameraId);
-        if (cam) set.add(cam.zone);
+        if (cam) cam.zones.forEach((zone) => set.add(zone));
       }
     }
     return set;
@@ -120,9 +128,10 @@ export default function StadiumMapPage() {
   const offline = CAMERAS.filter((c) => cameraStates[c.id]?.status === "offline")
     .length;
 
-  const visibleCameras = CAMERAS;
-
   const goToCamera = (id: string) => navigate(`/cameras/${id}`);
+
+  // Khi nhấn vào một Zone trên bản đồ → vào trang xem toàn bộ camera của khu vực đó
+  const goToZone = (zone: Zone) => navigate(`/zones/${encodeURIComponent(zone)}`);
 
   return (
     <div className="page-map">
@@ -131,7 +140,7 @@ export default function StadiumMapPage() {
         <div className="topbar__left">
           <div className="brand">
             <BronzeLogo size={40} />
-            <span className="brand__name">TRỐNG ĐỒNG SECURITY</span>
+            <span className="brand__name">TRỐNG ĐỒNG STADIUM</span>
           </div>
           <span className="topbar__divider" />
           <h1 className="topbar__title">Stadium Dashboard</h1>
@@ -187,6 +196,16 @@ export default function StadiumMapPage() {
             {/* Bảng điều khiển Zoom */}
             <div className="zoom-controls">
               <button
+                className={`zoom-btn map-mode-btn ${is2D ? "map-mode-btn--active" : ""}`}
+                onClick={() => setIs2D((v) => !v)}
+                title={is2D ? "Chuyển về chế độ 3D" : "Chuyển về chế độ 2D"}
+              >
+                {is2D ? <Grid3X3 size={16} /> : <Box size={16} />}
+              </button>
+              <span className="zoom-value map-mode-label">
+                {is2D ? "2D" : "3D"}
+              </span>
+              <button
                 className="zoom-btn"
                 onClick={() => setZoom((z) => Math.min(1.8, z + 0.1))}
                 title="Zoom In"
@@ -211,25 +230,21 @@ export default function StadiumMapPage() {
             </div>
 
             <div
-              className={`iso-map-wrapper ${resetting ? "resetting" : ""}`}
+              className={`iso-map-wrapper ${resetting ? "resetting" : ""} ${is2D ? "iso-map-wrapper--2d" : ""}`}
               style={mapTransform}
             >
-              <StadiumLayout alertZones={alertZones} zoneAlerts={zoneAlerts}>
-                {visibleCameras.map((c) => (
-                  <CameraDot
-                    key={c.id}
-                    camera={c}
-                    state={cameraStates[c.id] ?? { status: "online" }}
-                    layerZ={10}
-                    onClick={goToCamera}
-                  />
-                ))}
-              </StadiumLayout>
+              <StadiumLayout
+                alertZones={alertZones}
+                zoneAlerts={zoneAlerts}
+                onZoneSelect={goToZone}
+                is2D={is2D}
+                onDrumClick={() => setIs2D((v) => !v)}
+              />
             </div>
           </div>
 
           <p className="map-hint">
-            ⟳ Hover to rotate map in 3D. Click any camera dot to open live view.
+            ⟳ Hover to rotate map in 3D. Click [OPEN STREAM] on sidebar to view camera.
           </p>
         </section>
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { Zone, CameraAlert } from "../types";
 import {
@@ -37,6 +38,10 @@ interface Props {
   alertZones: Set<Zone>;
   zoneAlerts?: Record<Zone, CameraAlert[]>;
   children?: ReactNode;
+  selectedZone?: Zone | null;
+  onZoneSelect?: (zone: Zone) => void;
+  is2D?: boolean;
+  onDrumClick?: () => void;
 }
 
 /** Nhãn phụ kiểu Trống Đồng cho các zone */
@@ -57,9 +62,16 @@ export default function StadiumLayout({
   alertZones,
   zoneAlerts = {} as Record<Zone, CameraAlert[]>,
   children,
+  selectedZone,
+  onZoneSelect,
+  is2D = false,
+  onDrumClick,
 }: Props) {
   const centerX = 500;
   const centerY = 360;
+
+  // Zone đang được trỏ chuột (hover) — hiển thị tooltip tên zone
+  const [hoverZone, setHoverZone] = useState<Zone | null>(null);
 
   // ===== THÔNG SỐ TRỐNG ĐỒNG ĐÔNG SƠN (hình dáng 5 tầng cổ trống) =====
   // Mô phỏng dáng trống cổ: miệng → cổ thắt nhẹ → tang phình bầu → eo thon → chân loe
@@ -282,6 +294,23 @@ export default function StadiumLayout({
           />
         </clipPath>
 
+        {/* Clip cho từng zone khán đài để vẽ bậc thang cách đều riêng cho từng vùng */}
+        {ZONES.map(({ zone, points }) => {
+          const scaledPoints = points
+            .split(" ")
+            .map((p) => {
+              const [x, y] = p.split(",").map(Number);
+              const sp = scalePt([x, y]);
+              return `${sp[0].toFixed(1)},${sp[1].toFixed(1)}`;
+            })
+            .join(" ");
+          return (
+            <clipPath key={`clip-zone-${zone}`} id={`clip-zone-${zone}`}>
+              <polygon points={scaledPoints} />
+            </clipPath>
+          );
+        })}
+
         {/* Gradients cho Ngọn Lửa bập bùng */}
         <linearGradient id="fireGrad" x1="0" y1="1" x2="0" y2="0">
           <stop offset="0%" stopColor="#d64541" stopOpacity="0.95" />
@@ -331,7 +360,26 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER A: THÂN TRỐNG ĐỒNG 5 TẦNG (miệng → cổ → tang bầu → eo → chân)
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} className="drum-3d-body">
+      {/* ============================================================
+          NHÓM LIÊN KẾT 3D TOÀN BỘ CƠ THỂ TRỐNG (Mouth, Body, Stands, Pitch)
+          Để chung một transform duy nhất ở cấp cha để tránh tuyệt đối việc lệch vị trí
+          ============================================================ */}
+      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} className="drum-3d-structure">
+        {/* Vùng click đổi chế độ 2D/3D — phủ lên thân trống, trong suốt */}
+        {onDrumClick && (
+          <g
+            style={{ pointerEvents: "all", cursor: "pointer" }}
+            onClick={onDrumClick}
+            className="drum-mode-hit"
+          >
+            <path
+              d={`M ${DRUM.cx - RINGS[0].rx - 10},${RINGS[0].y} A ${RINGS[0].rx + 10},${RINGS[0].ry + 10} 0 0,1 ${DRUM.cx + RINGS[0].rx + 10},${RINGS[0].y} L ${DRUM.cx + RINGS[4].rx},${RINGS[4].y + RINGS[4].ry} A ${RINGS[4].rx},${RINGS[4].ry} 0 0,1 ${DRUM.cx - RINGS[4].rx},${RINGS[4].y + RINGS[4].ry} Z`}
+              fill="rgba(0,0,0,0)"
+            />
+            <title>{is2D ? "Click để quay lại chế độ 3D" : "Click để xoay trống về mặt 2D"}</title>
+          </g>
+        )}
+        <g className="drum-3d-body">
         {/* Bóng đổ lớn dưới chân trống - chỉ vẽ nửa dưới (bottom half) để tránh bóng loang ngược lên eo */}
         <path
           d={`M ${DRUM.cx - RINGS[4].rx},${RINGS[4].y + 20} A ${RINGS[4].rx},${RINGS[4].ry - 6} 0 0,1 ${DRUM.cx + RINGS[4].rx},${RINGS[4].y + 20} Z`}
@@ -438,7 +486,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER C: VÁCH GIẾNG SÂU + KHÁN ĐÀI BẬC THANG (stepped tiers)
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} className="drum-inner-slope" clipPath="url(#mouthInnerClip)">
+      <g className="drum-inner-slope" clipPath="url(#mouthInnerClip)">
         {/* Dải vách dốc nghiêng nối từ miệng xuống đáy lòng chảo */}
         {slopedWallPolygons.map((pts, i) => {
           const wallShades = [
@@ -571,7 +619,7 @@ export default function StadiumLayout({
           Vẽ sau Layer A & Layer C để mặt miệng trống đè lên cả hông trống và lòng chảo vách dốc,
           triệt tiêu hoàn toàn hiện tượng khuyết miệng hay lòi râu ria.
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} className="drum-mouth-rim">
+      <g className="drum-mouth-rim">
         {/* Mặt vành miệng trống hình ellipse ngoài cùng */}
         <ellipse
           cx={DRUM.cx}
@@ -624,7 +672,7 @@ export default function StadiumLayout({
           LAYER D: KHÁN ĐÀI BÁT GIÁC - CHÌM SÂU HOẮM GIỮA LÒNG TRỐNG (Z = -80px)
           Cắt gọn bằng clipPath miệng trống để triệt tiêu việc trượt lún lòi ra ngoài khi nghiêng 3D
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} clipPath="url(#mouthInnerClip)">
+      <g clipPath="url(#mouthInnerClip)">
         {/* Nền khán đài bát giác bo tròn lún sâu */}
         <path
           d={clipOctPath}
@@ -637,7 +685,6 @@ export default function StadiumLayout({
         <g clipPath="url(#octClipR)">
           {ZONES.map(({ zone, points }) => {
             const active = alertZones.has(zone);
-            // Cân chỉnh tọa độ zone khớp tỉ lệ scale
             const scaledPoints = points
               .split(" ")
               .map((p) => {
@@ -647,40 +694,69 @@ export default function StadiumLayout({
               })
               .join(" ");
 
-            const fill = active ? "#341712" : "#1b120c";
+            const isSelected = zone === selectedZone;
+            // Vẽ khán đài của từng zone có hiệu ứng bậc thang (staircase tiers) bằng cách clip các hình bát giác đồng tâm
             return (
-              <g key={zone} className={active ? "zone zone--alert" : "zone"}>
+              <g key={zone} className={`${active ? "zone zone--alert" : "zone"} ${isSelected ? "zone--selected" : ""}`}>
+                {/* Nội dung trang trí (fill + bậc thang) — bị clip để khớp viền zone, không nhận sự kiện chuột */}
+                <g clipPath={`url(#clip-zone-${zone})`} pointerEvents="none">
+                  {/* Lớp nền của cả zone */}
+                  <polygon
+                    points={scaledPoints}
+                    fill={active ? "#341712" : "#1b120c"}
+                    stroke="none"
+                  />
+
+                  {/* Vẽ 6 bậc khán đài chìm dần từ ngoài vào trong */}
+                  {[0, 1, 2, 3, 4, 5].map((stepIdx) => {
+                    const stepRatio = scaleRatio - (scaleRatio - 0.42) * (stepIdx / 6);
+                    const pts = OCTAGON_POINTS.map((p) => {
+                      const x = centerX + (p[0] - centerX) * stepRatio;
+                      const y = centerY + (p[1] - centerY) * stepRatio;
+                      return [x, y] as [number, number];
+                    });
+                    const pathStr = roundedPath(pts, 28 * (stepRatio / scaleRatio));
+
+                    const stepFill = active
+                      ? `rgba(214, 69, 65, ${0.15 + (stepIdx / 6) * 0.22})`
+                      : `rgba(233, 196, 106, ${0.03 + (stepIdx / 6) * 0.12})`;
+
+                    return (
+                      <g key={`zone-${zone}-step-${stepIdx}`}>
+                        <path
+                          d={pathStr}
+                          fill={stepFill}
+                          stroke={active ? "rgba(214, 69, 65, 0.45)" : "rgba(110, 79, 43, 0.35)"}
+                          strokeWidth={0.8}
+                        />
+                        <path
+                          d={pathStr}
+                          fill="none"
+                          stroke={active ? "#ff7675" : "#e9c46a"}
+                          strokeWidth={0.6}
+                          opacity={active ? 0.7 : 0.25 - stepIdx * 0.03}
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
+
+                {/* Hit-box viền ngoài — KHÔNG bị clip, để viền sáng nguyên vẹn khi hover/chọn */}
                 <polygon
                   points={scaledPoints}
-                  fill={fill}
+                  fill="transparent"
                   stroke={active ? "#d64541" : "#2f1f14"}
                   strokeWidth={active ? 2.5 : 1}
                   strokeLinejoin="round"
-                />
+                  className="zone-hit"
+                  onClick={onZoneSelect ? () => onZoneSelect(zone) : undefined}
+                  onMouseEnter={() => setHoverZone(zone)}
+                  onMouseLeave={() => setHoverZone(null)}
+                  style={{ cursor: onZoneSelect ? "pointer" : "crosshair" }}
+                >
+                  <title>{zone}</title>
+                </polygon>
               </g>
-            );
-          })}
-
-          {/* Vẽ thêm các hàng ghế bát giác đồng tâm trên khán đài để tạo hiệu ứng cầu thang cách đều */}
-          {[1, 2, 3, 4].map((idx) => {
-            const ratio = scaleRatio - (scaleRatio - 0.42) * (idx / 5);
-            const pts = OCTAGON_POINTS.map((p) => {
-              const x = centerX + (p[0] - centerX) * ratio;
-              const y = centerY + (p[1] - centerY) * ratio;
-              return [x, y] as [number, number];
-            });
-            const pathStr = roundedPath(pts, 28 * (ratio / scaleRatio));
-            return (
-              <path
-                key={`stadium-row-${idx}`}
-                d={pathStr}
-                fill="none"
-                stroke="#e9c46a"
-                strokeWidth={0.75}
-                strokeDasharray="4 6"
-                opacity={0.35 - idx * 0.05}
-                pointerEvents="none"
-              />
             );
           })}
 
@@ -802,7 +878,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER E: CẢNH BÁO LỬA & KHÓI 3D BỐC CAO VÚT TỪ LÒNG GIẾNG (Z = -50px)
           ============================================================ */}
-      <g style={{ transform: `translateZ(-50px)`, transformOrigin: "50% 40%", transformBox: "view-box" }}>
+      <g style={{ transform: "translateZ(10px)" }}>
         {ZONES.map(({ zone, cx, cy }) => {
           const alerts = zoneAlerts[zone] || [];
           const activeAlerts = alerts.filter((a) => a.state !== "resolved");
@@ -945,7 +1021,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER F: PITCH SÂN CỎ - CHÌM SÂU GIỮA LÒNG CHẢO (Z = -40px)
           ============================================================ */}
-      <g className="glow-pitch" style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }}>
+      <g className="glow-pitch">
         <rect
           x={SCALED_PITCH.x}
           y={SCALED_PITCH.y}
@@ -1012,8 +1088,44 @@ export default function StadiumLayout({
         </text>
       </g>
 
+      {/* ===== Tooltip hover: hiển thị tên zone khi trỏ chuột vào ===== */}
+      {(() => {
+        const hoverZoneInfo = hoverZone ? ZONES.find((z) => z.zone === hoverZone) : null;
+        const hoverSc = hoverZoneInfo ? scalePt([hoverZoneInfo.cx, hoverZoneInfo.cy]) : null;
+        if (!hoverSc) return null;
+        return (
+          <g style={{ pointerEvents: "none" }} transform={`translate(${hoverSc[0]}, ${hoverSc[1]})`}>
+            <g transform="translate(0, -18)">
+              <rect
+                x={-52}
+                y={-14}
+                width={104}
+                height={26}
+                rx={6}
+                fill="rgba(20, 14, 8, 0.92)"
+                stroke="#e9c46a"
+                strokeWidth={1}
+              />
+              <text
+                textAnchor="middle"
+                dominantBaseline="middle"
+                fill="#f5e9c8"
+                fontSize={12}
+                fontWeight={800}
+              >
+                {hoverZone}
+              </text>
+            </g>
+            <text y={10} textAnchor="middle" fill="#e9c46a" fontSize={8.5}>
+              ◈ Nhấn để xem camera
+            </text>
+          </g>
+        );
+      })()}
+
       {/* ===== Layer G: Camera dots (Nổi lên từ lòng giếng sâu) ===== */}
-      <g style={{ transform: `translateZ(-50px)`, transformOrigin: "50% 40%", transformBox: "view-box" }}>{children}</g>
-    </svg>
+      <g style={{ transform: "translateZ(10px)" }}>{children}</g>
+    </g>
+  </svg>
   );
 }
