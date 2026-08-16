@@ -220,6 +220,15 @@ export default function StadiumLayout({
           <stop offset="100%" stopColor="rgba(0,0,0,0.96)" />
         </radialGradient>
 
+        {/* Bat hinh chieu sau (Chasm Slope Shadow) - toi dan ve phia Pitch de tao cam giac khan dai doc xuong */}
+        <radialGradient id="chasmSlopeShadow" cx="50%" cy="50%" r="50%" fx="50%" fy="42%">
+          <stop offset="0%" stopColor="rgba(5,3,1,0.95)" />
+          <stop offset="35%" stopColor="rgba(8,5,2,0.88)" />
+          <stop offset="55%" stopColor="rgba(16,10,5,0.6)" />
+          <stop offset="78%" stopColor="rgba(24,16,9,0.22)" />
+          <stop offset="100%" stopColor="rgba(30,20,12,0)" />
+        </radialGradient>
+
         {/* Gradient phan chieu kim loai cho vanh mieng trong - sang mep tren, toi mep duoi */}
         <linearGradient id="rimMetal" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#c9a14d" />
@@ -322,10 +331,10 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER A: THÂN TRỐNG ĐỒNG 5 TẦNG (miệng → cổ → tang bầu → eo → chân)
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }} className="drum-3d-body">
+      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} className="drum-3d-body">
         {/* Bóng đổ lớn dưới chân trống - chỉ vẽ nửa dưới (bottom half) để tránh bóng loang ngược lên eo */}
         <path
-          d={`M ${DRUM.cx - (RINGS[4].rx + 14)},${RINGS[4].y + 24} A ${RINGS[4].rx + 14},${RINGS[4].ry + 10} 0 0,1 ${DRUM.cx + (RINGS[4].rx + 14)},${RINGS[4].y + 24} Z`}
+          d={`M ${DRUM.cx - RINGS[4].rx},${RINGS[4].y + 20} A ${RINGS[4].rx},${RINGS[4].ry - 6} 0 0,1 ${DRUM.cx + RINGS[4].rx},${RINGS[4].y + 20} Z`}
           fill="rgba(0,0,0,0.72)"
           filter="blur(20px)"
         />
@@ -429,7 +438,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER C: VÁCH GIẾNG SÂU + KHÁN ĐÀI BẬC THANG (stepped tiers)
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }} className="drum-inner-slope" clipPath="url(#mouthInnerClip)">
+      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} className="drum-inner-slope" clipPath="url(#mouthInnerClip)">
         {/* Dải vách dốc nghiêng nối từ miệng xuống đáy lòng chảo */}
         {slopedWallPolygons.map((pts, i) => {
           const wallShades = [
@@ -562,7 +571,7 @@ export default function StadiumLayout({
           Vẽ sau Layer A & Layer C để mặt miệng trống đè lên cả hông trống và lòng chảo vách dốc,
           triệt tiêu hoàn toàn hiện tượng khuyết miệng hay lòi râu ria.
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }} className="drum-mouth-rim">
+      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} className="drum-mouth-rim">
         {/* Mặt vành miệng trống hình ellipse ngoài cùng */}
         <ellipse
           cx={DRUM.cx}
@@ -615,7 +624,7 @@ export default function StadiumLayout({
           LAYER D: KHÁN ĐÀI BÁT GIÁC - CHÌM SÂU HOẮM GIỮA LÒNG TRỐNG (Z = -80px)
           Cắt gọn bằng clipPath miệng trống để triệt tiêu việc trượt lún lòi ra ngoài khi nghiêng 3D
           ============================================================ */}
-      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }} clipPath="url(#mouthInnerClip)">
+      <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} clipPath="url(#mouthInnerClip)">
         {/* Nền khán đài bát giác bo tròn lún sâu */}
         <path
           d={clipOctPath}
@@ -715,6 +724,13 @@ export default function StadiumLayout({
           pointerEvents="none"
           opacity={0.9}
         />
+        {/* Hiệu ứng khán đài dốc đổ sâu về phía Pitch - tối dần gần sân để nhấn chiều sâu lòng chảo */}
+        <path
+          d={clipOctPath}
+          fill="url(#chasmSlopeShadow)"
+          pointerEvents="none"
+          opacity={0.78}
+        />
 
         {/* Vành trong ôm pitch */}
         <polygon
@@ -786,7 +802,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER E: CẢNH BÁO LỬA & KHÓI 3D BỐC CAO VÚT TỪ LÒNG GIẾNG (Z = -50px)
           ============================================================ */}
-      <g style={{ transform: `translateZ(-50px)`, transformOrigin: "500px 450px" }}>
+      <g style={{ transform: `translateZ(-50px)`, transformOrigin: "50% 40%", transformBox: "view-box" }}>
         {ZONES.map(({ zone, cx, cy }) => {
           const alerts = zoneAlerts[zone] || [];
           const activeAlerts = alerts.filter((a) => a.state !== "resolved");
@@ -929,7 +945,7 @@ export default function StadiumLayout({
       {/* ============================================================
           LAYER F: PITCH SÂN CỎ - CHÌM SÂU GIỮA LÒNG CHẢO (Z = -40px)
           ============================================================ */}
-      <g className="glow-pitch" style={{ transform: `translateZ(-60px)`, transformOrigin: "500px 450px" }}>
+      <g className="glow-pitch" style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }}>
         <rect
           x={SCALED_PITCH.x}
           y={SCALED_PITCH.y}
@@ -997,7 +1013,7 @@ export default function StadiumLayout({
       </g>
 
       {/* ===== Layer G: Camera dots (Nổi lên từ lòng giếng sâu) ===== */}
-      <g style={{ transform: `translateZ(-50px)`, transformOrigin: "500px 450px" }}>{children}</g>
+      <g style={{ transform: `translateZ(-50px)`, transformOrigin: "50% 40%", transformBox: "view-box" }}>{children}</g>
     </svg>
   );
 }
