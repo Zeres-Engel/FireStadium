@@ -336,57 +336,6 @@ export default function StadiumLayout({
           strokeWidth={3}
         />
 
-        {/* ============================================================
-            LAYER B: MẶT MIỆNG TRỐNG (Mặt trên, vành tròn vững chãi)
-            Đặt trước các dải hông (drumBands) để phần hông tự động đè lên và che khuất râu ria
-            ============================================================ */}
-        {/* Mặt vành miệng trống hình ellipse ngoài cùng */}
-        <ellipse
-          cx={DRUM.cx}
-          cy={RINGS[0].y}
-          rx={RINGS[0].rx}
-          ry={RINGS[0].ry}
-          fill="#26170d"
-          stroke="#b8860b"
-          strokeWidth={4}
-        />
-
-        {/* Hào quang hoa văn Đông Sơn quanh miệng */}
-        <ellipse
-          cx={DRUM.cx}
-          cy={RINGS[0].y}
-          rx={outerHoop.rx}
-          ry={outerHoop.ry}
-          fill="none"
-          stroke="#e9c46a"
-          strokeWidth={2}
-          strokeDasharray="24 10"
-          opacity={0.75}
-        />
-        <ellipse
-          cx={DRUM.cx}
-          cy={RINGS[0].y}
-          rx={outerHoop.rx - 14}
-          ry={outerHoop.ry - 10}
-          fill="none"
-          stroke="#e9c46a"
-          strokeWidth={1}
-          strokeDasharray="5 5"
-          opacity={0.65}
-        />
-
-        {/* Mép trong của miệng trống - điểm bắt đầu sụt lòng chảo */}
-        <ellipse
-          cx={DRUM.cx}
-          cy={RINGS[0].y}
-          rx={innerHoop.rx}
-          ry={innerHoop.ry}
-          fill="url(#rimMetal)"
-          stroke="#c9a14d"
-          strokeWidth={2.5}
-          opacity={0.95}
-        />
-
         {/* Dựng các dải hông cong tạo hình trống cổ (4 dải nối 5 tầng) */}
         {drumBands.map((band, i) => {
           const bandFill =
@@ -582,6 +531,60 @@ export default function StadiumLayout({
             </g>
           );
         })}
+      </g>
+
+      {/* ============================================================
+          LAYER B (REORDERED): MẶT MIỆNG TRỐNG (Mặt trên, vành tròn vững chãi)
+          Vẽ sau Layer A & Layer C để mặt miệng trống đè lên cả hông trống và lòng chảo vách dốc,
+          triệt tiêu hoàn toàn hiện tượng khuyết miệng hay lòi râu ria.
+          ============================================================ */}
+      <g style={{ transform: `translateZ(-60px)` }} className="drum-mouth-rim">
+        {/* Mặt vành miệng trống hình ellipse ngoài cùng */}
+        <ellipse
+          cx={DRUM.cx}
+          cy={RINGS[0].y}
+          rx={RINGS[0].rx}
+          ry={RINGS[0].ry}
+          fill="#26170d"
+          stroke="#b8860b"
+          strokeWidth={4}
+        />
+
+        {/* Hào quang hoa văn Đông Sơn quanh miệng */}
+        <ellipse
+          cx={DRUM.cx}
+          cy={RINGS[0].y}
+          rx={outerHoop.rx}
+          ry={outerHoop.ry}
+          fill="none"
+          stroke="#e9c46a"
+          strokeWidth={2}
+          strokeDasharray="24 10"
+          opacity={0.75}
+        />
+        <ellipse
+          cx={DRUM.cx}
+          cy={RINGS[0].y}
+          rx={outerHoop.rx - 14}
+          ry={outerHoop.ry - 10}
+          fill="none"
+          stroke="#e9c46a"
+          strokeWidth={1}
+          strokeDasharray="5 5"
+          opacity={0.65}
+        />
+
+        {/* Mép trong của miệng trống - điểm bắt đầu sụt lòng chảo */}
+        <ellipse
+          cx={DRUM.cx}
+          cy={RINGS[0].y}
+          rx={innerHoop.rx}
+          ry={innerHoop.ry}
+          fill="url(#rimMetal)"
+          stroke="#c9a14d"
+          strokeWidth={2.5}
+          opacity={0.95}
+        />
       </g>
 
       {/* ============================================================

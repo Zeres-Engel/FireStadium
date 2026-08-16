@@ -11,16 +11,17 @@ const SEVERITY_BADGE: Record<string, { label: string; cls: string }> = {
 interface Props {
   alerts: CameraAlert[];
   onGoToCamera: (id: string) => void;
+  className?: string;
 }
 
 /** Panel danh sách alert đang hoạt động, neo bên phải màn hình theo style Hologram */
-export default function AlertsPanel({ alerts, onGoToCamera }: Props) {
+export default function AlertsPanel({ alerts, onGoToCamera, className = "" }: Props) {
   const sorted = [...alerts].sort((a, b) =>
     b.detectedAt.localeCompare(a.detectedAt)
   );
 
   return (
-    <aside className="alerts-panel">
+    <aside className={`alerts-panel ${className}`}>
       <div className="alerts-panel__header">
         <span>Active Alerts</span>
         <span className="alerts-panel__count">{alerts.length}</span>

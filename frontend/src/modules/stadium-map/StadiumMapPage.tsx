@@ -9,6 +9,7 @@ import CameraDot from "./components/CameraDot";
 import LeftPanel from "./components/LeftPanel";
 import AlertsPanel from "./components/AlertsPanel";
 import BronzeLogo from "./components/BronzeLogo";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
 
 // Góc nghiêng mặc định khi chưa di chuột vào
 const DEFAULT_ROT = { x: 55, z: -25 };
@@ -24,6 +25,11 @@ export default function StadiumMapPage() {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [rot, setRot] = useState(DEFAULT_ROT);
   const [resetting, setResetting] = useState(false);
+
+  // States for Sidebars and Zoom controls
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [zoom, setZoom] = useState(1.0);
 
   useAlertSimulator(10000);
 
@@ -74,7 +80,7 @@ export default function StadiumMapPage() {
   }, []);
 
   const mapTransform = {
-    transform: `rotateX(${rot.x.toFixed(1)}deg) rotateZ(${rot.z.toFixed(1)}deg)`,
+    transform: `rotateX(${rot.x.toFixed(1)}deg) rotateZ(${rot.z.toFixed(1)}deg) scale(${zoom.toFixed(2)})`,
   };
 
   const alerts = useMemo(
@@ -154,11 +160,56 @@ export default function StadiumMapPage() {
           totalCams={total}
           onlineCams={total - offline}
           alerts={alerts}
+          className={leftOpen ? "" : "collapsed"}
         />
 
         {/* Cột giữa: Bản đồ 3D nghiêng động */}
         <section className="map-canvas">
           <div className="map-canvas__inner" ref={wrapperRef}>
+            {/* Nút đóng/mở sidebar trái */}
+            <button
+              className={`toggle-sidebar-btn toggle-sidebar-btn--left ${leftOpen ? "" : "collapsed"}`}
+              onClick={() => setLeftOpen(!leftOpen)}
+              title={leftOpen ? "Collapse Left Panel" : "Expand Left Panel"}
+            >
+              {leftOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+            </button>
+
+            {/* Nút đóng/mở sidebar phải */}
+            <button
+              className={`toggle-sidebar-btn toggle-sidebar-btn--right ${rightOpen ? "" : "collapsed"}`}
+              onClick={() => setRightOpen(!rightOpen)}
+              title={rightOpen ? "Collapse Right Panel" : "Expand Right Panel"}
+            >
+              {rightOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+            </button>
+
+            {/* Bảng điều khiển Zoom */}
+            <div className="zoom-controls">
+              <button
+                className="zoom-btn"
+                onClick={() => setZoom((z) => Math.min(1.8, z + 0.1))}
+                title="Zoom In"
+              >
+                <ZoomIn size={16} />
+              </button>
+              <span className="zoom-value">{Math.round(zoom * 100)}%</span>
+              <button
+                className="zoom-btn"
+                onClick={() => setZoom((z) => Math.max(0.6, z - 0.1))}
+                title="Zoom Out"
+              >
+                <ZoomOut size={16} />
+              </button>
+              <button
+                className="zoom-btn reset-btn"
+                onClick={() => setZoom(1.0)}
+                title="Reset Zoom"
+              >
+                <RotateCcw size={14} />
+              </button>
+            </div>
+
             <div
               className={`iso-map-wrapper ${resetting ? "resetting" : ""}`}
               style={mapTransform}
@@ -186,6 +237,7 @@ export default function StadiumMapPage() {
         <AlertsPanel
           alerts={alerts}
           onGoToCamera={goToCamera}
+          className={rightOpen ? "" : "collapsed"}
         />
       </main>
     </div>

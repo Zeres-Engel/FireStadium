@@ -5,15 +5,16 @@ interface Props {
   totalCams: number;
   onlineCams: number;
   alerts: CameraAlert[];
+  className?: string;
 }
 
-export default function LeftPanel({ totalCams, onlineCams, alerts }: Props) {
+export default function LeftPanel({ totalCams, onlineCams, alerts, className = "" }: Props) {
   const activeAlertsCount = alerts.filter((a) => a.state !== "resolved").length;
   const criticalCount = alerts.filter((a) => a.severity === "critical").length;
   const smokeCount = alerts.filter((a) => a.type === "smoke").length;
 
   return (
-    <aside className="left-panel">
+    <aside className={`left-panel ${className}`}>
       {/* ===== SECTION 1: CAMERAS STATS ===== */}
       <div className="left-panel__sec glass-panel">
         <div className="sec-header">
