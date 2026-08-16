@@ -1,62 +1,32 @@
 import type { CameraMeta, Zone } from "../types";
 
-// ===================== HÌNH HỌC KHÁN ĐÀI =====================
-// Hai bát giác ĐỒNG DẠNG (cùng tâm, cùng hướng, chỉ khác bán kính).
-// 10 khu = 10 lát hình thang cắt từ vành đai, dùng CHUNG đỉnh → khít tuyệt đối.
-const CX = 500;
-const CY = 360;
-const NUM_ZONES = 10;
-const START_ANGLE = -Math.PI / 2; // Zone 1 bắt đầu từ đỉnh trên, đi theo chiều kim đồng hồ (SVG)
+/**
+ * Khán đài bát giác:
+ * - Viền ngoài = 8 cạnh (chuẩn)
+ * - 10 zone: top3 + right2 + bottom3 + left2
+ * - 4 góc cắt chéo tách đôi thành hình thang vuông
+ * - Điểm chia được tối ưu để diện tích gần bằng nhau
+ */
 
-// Bán kính đỉnh (circumradius). RY < RX để ôm pitch chữ nhật nằm ngang.
-const OUTER_RX = 400;
-const OUTER_RY = 300;
-const INNER_RX = 218;
-const INNER_RY = (INNER_RX * OUTER_RY) / OUTER_RX; // giữ tỉ lệ → đồng dạng
+type Pt = [number, number];
 
-export const PITCH = { x: 350, y: 285, w: 300, h: 150 };
-
-function octagonVertices(rx: number, ry: number): [number, number][] {
-  const pts: [number, number][] = [];
-  for (let k = 0; k < 8; k++) {
-    const a = Math.PI / 8 + (k * Math.PI) / 4; // 22.5° + 45k → cạnh trên/dưới nằm ngang
-    pts.push([CX + rx * Math.cos(a), CY + ry * Math.sin(a)]);
-  }
-  return pts;
+function fmt(p: Pt): string {
+  return `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
 }
 
-export const OCTAGON_POINTS = octagonVertices(OUTER_RX, OUTER_RY);
-export const INNER_POINTS = octagonVertices(INNER_RX, INNER_RY);
-
-/** Giao điểm tia từ tâm theo góc `angle` với đa giác lồi. */
-function rayHit(
-  verts: [number, number][],
-  angle: number
-): [number, number] {
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  let bestT = Infinity;
-  let best: [number, number] = [CX, CY];
-
-  for (let i = 0; i < verts.length; i++) {
-    const [x1, y1] = verts[i];
-    const [x2, y2] = verts[(i + 1) % verts.length];
-    const ex = x2 - x1;
-    const ey = y2 - y1;
-    const det = dx * -ey - dy * -ex; // dx*(-ey) - dy*(-ex)
-    if (Math.abs(det) < 1e-9) continue;
-
-    const t = ((x1 - CX) * -ey - (y1 - CY) * -ex) / det;
-    const u = (dx * (y1 - CY) - dy * (x1 - CX)) / det;
-    if (t > 1e-9 && u >= -1e-6 && u <= 1 + 1e-6 && t < bestT) {
-      bestT = t;
-      best = [CX + t * dx, CY + t * dy];
-    }
-  }
-  return best;
+function lerp(a: Pt, b: Pt, t: number): Pt {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
 
-function shoelace(pts: [number, number][]): number {
+function centroid(pts: Pt[]): Pt {
+  const n = pts.length;
+  return [
+    pts.reduce((s, p) => s + p[0], 0) / n,
+    pts.reduce((s, p) => s + p[1], 0) / n,
+  ];
+}
+
+function shoelace(pts: Pt[]): number {
   let a = 0;
   for (let i = 0; i < pts.length; i++) {
     const [x1, y1] = pts[i];
@@ -66,127 +36,283 @@ function shoelace(pts: [number, number][]): number {
   return Math.abs(a) / 2;
 }
 
-/** Diện tích vành đai từ góc a0 → a1 (chia nhỏ để tính chính xác). */
-function ringArea(a0: number, a1: number, steps = 80): number {
-  let area = 0;
-  const span = a1 - a0;
-  for (let i = 0; i < steps; i++) {
-    const t0 = a0 + (span * i) / steps;
-    const t1 = a0 + (span * (i + 1)) / steps;
-    const o0 = rayHit(OCTAGON_POINTS, t0);
-    const o1 = rayHit(OCTAGON_POINTS, t1);
-    const i0 = rayHit(INNER_POINTS, t0);
-    const i1 = rayHit(INNER_POINTS, t1);
-    area += shoelace([o0, o1, i1, i0]);
-  }
-  return area;
+// ===== Bát giác ngoài (cố định — ý tưởng chuẩn của anh) =====
+const O = {
+  topL: [280, 90] as Pt,
+  topR: [720, 90] as Pt,
+  ne: [910, 220] as Pt,
+  se: [910, 500] as Pt,
+  botR: [720, 630] as Pt,
+  botL: [280, 630] as Pt,
+  sw: [90, 500] as Pt,
+  nw: [90, 220] as Pt,
+};
+
+export const OCTAGON_POINTS: Pt[] = [
+  O.topL,
+  O.topR,
+  O.ne,
+  O.se,
+  O.botR,
+  O.botL,
+  O.sw,
+  O.nw,
+];
+
+export const PITCH = { x: 360, y: 290, w: 280, h: 140 };
+
+const I = {
+  tl: [340, 270] as Pt,
+  tr: [660, 270] as Pt,
+  br: [660, 450] as Pt,
+  bl: [340, 450] as Pt,
+};
+
+export const INNER_POINTS: Pt[] = [I.tl, I.tr, I.br, I.bl];
+
+/** Tham số chia (0..1) — sẽ được tối ưu diện tích */
+interface SplitParams {
+  // cạnh trên: 0=topL … 1=topR  → 2 điểm chia Zone1|2|3
+  topA: number;
+  topB: number;
+  // cạnh dưới: 0=botR … 1=botL  → Zone6|7|8
+  botA: number;
+  botB: number;
+  // cạnh phải: 0=ne … 1=se → Zone4|5
+  right: number;
+  // cạnh trái: 0=sw … 1=nw → Zone9|10
+  left: number;
+  // 4 góc chéo: tỉ lệ tách đôi
+  nw: number; // 0=nw … 1=topL
+  ne: number; // 0=topR … 1=ne
+  se: number; // 0=se … 1=botR
+  sw: number; // 0=botL … 1=sw
 }
 
-/** 11 góc (10 ranh giới + khép vòng) sao cho 10 lát có diện tích gần bằng nhau. */
-function equalAreaAngles(): number[] {
-  const end = START_ANGLE + Math.PI * 2;
-  const total = ringArea(START_ANGLE, end, 400);
-  const angles = [START_ANGLE];
+const DEFAULT_SPLITS: SplitParams = {
+  topA: 0.33,
+  topB: 0.67,
+  botA: 0.33,
+  botB: 0.67,
+  right: 0.5,
+  left: 0.5,
+  nw: 0.5,
+  ne: 0.5,
+  se: 0.5,
+  sw: 0.5,
+};
 
-  for (let k = 1; k < NUM_ZONES; k++) {
-    const target = (k / NUM_ZONES) * total;
-    let lo = START_ANGLE;
-    let hi = end;
-    for (let it = 0; it < 48; it++) {
-      const mid = (lo + hi) / 2;
-      if (ringArea(START_ANGLE, mid, 200) < target) lo = mid;
-      else hi = mid;
+function buildQuads(p: SplitParams): { zone: Zone; quad: Pt[] }[] {
+  const top1 = lerp(O.topL, O.topR, p.topA);
+  const top2 = lerp(O.topL, O.topR, p.topB);
+  const bot1 = lerp(O.botR, O.botL, p.botA); // từ phải sang trái
+  const bot2 = lerp(O.botR, O.botL, p.botB);
+  const rightMid = lerp(O.ne, O.se, p.right);
+  const leftMid = lerp(O.sw, O.nw, p.left);
+
+  const iTop1 = lerp(I.tl, I.tr, p.topA);
+  const iTop2 = lerp(I.tl, I.tr, p.topB);
+  const iBot1 = lerp(I.br, I.bl, p.botA);
+  const iBot2 = lerp(I.br, I.bl, p.botB);
+  const iRightMid = lerp(I.tr, I.br, p.right);
+  const iLeftMid = lerp(I.bl, I.tl, p.left);
+
+  const nwMid = lerp(O.nw, O.topL, p.nw);
+  const neMid = lerp(O.topR, O.ne, p.ne);
+  const seMid = lerp(O.se, O.botR, p.se);
+  const swMid = lerp(O.botL, O.sw, p.sw);
+
+  return [
+    // Zone 1 — top-left + nửa NW
+    {
+      zone: "Zone 1",
+      quad: [nwMid, O.topL, top1, iTop1, I.tl],
+    },
+    // Zone 2 — top-mid
+    {
+      zone: "Zone 2",
+      quad: [top1, top2, iTop2, iTop1],
+    },
+    // Zone 3 — top-right + nửa NE
+    {
+      zone: "Zone 3",
+      quad: [top2, O.topR, neMid, I.tr, iTop2],
+    },
+    // Zone 4 — right-upper + nửa NE còn lại
+    {
+      zone: "Zone 4",
+      quad: [neMid, O.ne, rightMid, iRightMid, I.tr],
+    },
+    // Zone 5 — right-lower + nửa SE
+    {
+      zone: "Zone 5",
+      quad: [rightMid, O.se, seMid, I.br, iRightMid],
+    },
+    // Zone 6 — bottom-right + nửa SE còn lại
+    {
+      zone: "Zone 6",
+      quad: [seMid, O.botR, bot1, iBot1, I.br],
+    },
+    // Zone 7 — bottom-mid
+    {
+      zone: "Zone 7",
+      quad: [bot1, bot2, iBot2, iBot1],
+    },
+    // Zone 8 — bottom-left + nửa SW
+    {
+      zone: "Zone 8",
+      quad: [bot2, O.botL, swMid, I.bl, iBot2],
+    },
+    // Zone 9 — left-lower + nửa SW còn lại
+    {
+      zone: "Zone 9",
+      quad: [swMid, O.sw, leftMid, iLeftMid, I.bl],
+    },
+    // Zone 10 — left-upper + nửa NW còn lại
+    {
+      zone: "Zone 10",
+      quad: [leftMid, O.nw, nwMid, I.tl, iLeftMid],
+    },
+  ];
+}
+
+function zoneAreas(p: SplitParams): number[] {
+  return buildQuads(p).map((z) => shoelace(z.quad));
+}
+
+function areaScore(p: SplitParams): number {
+  const areas = zoneAreas(p);
+  const avg = areas.reduce((s, a) => s + a, 0) / areas.length;
+  // tổng bình phương sai lệch so với trung bình → càng nhỏ càng đều
+  return areas.reduce((s, a) => s + (a - avg) ** 2, 0);
+}
+
+/** Tối ưu tham số chia bằng hill-climb đơn giản (giữ topology bát giác). */
+function optimizeSplits(): SplitParams {
+  let best: SplitParams = { ...DEFAULT_SPLITS };
+  let bestScore = areaScore(best);
+
+  const keys = Object.keys(best) as (keyof SplitParams)[];
+  const clamp = (v: number, lo: number, hi: number) =>
+    Math.min(hi, Math.max(lo, v));
+
+  // Nhiều vòng, giảm dần bước
+  for (const step of [0.08, 0.04, 0.02, 0.01, 0.005]) {
+    let improved = true;
+    while (improved) {
+      improved = false;
+      for (const key of keys) {
+        for (const dir of [-1, 1]) {
+          const next = { ...best };
+          let v = next[key] + dir * step;
+
+          // ràng buộc thứ tự chia trên/ dưới
+          if (key === "topA") v = clamp(v, 0.12, next.topB - 0.12);
+          else if (key === "topB") v = clamp(v, next.topA + 0.12, 0.88);
+          else if (key === "botA") v = clamp(v, 0.12, next.botB - 0.12);
+          else if (key === "botB") v = clamp(v, next.botA + 0.12, 0.88);
+          else v = clamp(v, 0.15, 0.85);
+
+          next[key] = v;
+          const score = areaScore(next);
+          if (score < bestScore - 1e-6) {
+            best = next;
+            bestScore = score;
+            improved = true;
+          }
+        }
+      }
     }
-    angles.push((lo + hi) / 2);
   }
-  angles.push(end);
-  return angles;
-}
 
-function fmt(p: [number, number]): string {
-  return `${p[0].toFixed(3)},${p[1].toFixed(3)}`;
-}
-
-function lerp(
-  a: [number, number],
-  b: [number, number],
-  t: number
-): [number, number] {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  return best;
 }
 
 export interface ZoneShape {
   zone: Zone;
   cx: number;
   cy: number;
-  quad: [number, number][]; // o0, o1, i1, i0
+  quad: Pt[];
   points: string;
+  area: number;
 }
 
-function buildZones(): ZoneShape[] {
-  const angles = equalAreaAngles();
-  const outer = angles.map((a) => rayHit(OCTAGON_POINTS, a));
-  const inner = angles.map((a) => rayHit(INNER_POINTS, a));
-  // điểm cuối = điểm đầu (cùng tia) để khép vòng khít
-  outer[NUM_ZONES] = outer[0];
-  inner[NUM_ZONES] = inner[0];
+const SPLITS = optimizeSplits();
+const RAW_ZONES = buildQuads(SPLITS);
 
-  const zones: ZoneShape[] = [];
-  for (let i = 0; i < NUM_ZONES; i++) {
-    const o0 = outer[i];
-    const o1 = outer[i + 1];
-    const i1 = inner[i + 1];
-    const i0 = inner[i];
-    const quad: [number, number][] = [o0, o1, i1, i0];
-    const cx = (o0[0] + o1[0] + i1[0] + i0[0]) / 4;
-    const cy = (o0[1] + o1[1] + i1[1] + i0[1]) / 4;
-    zones.push({
-      zone: `Zone ${i + 1}` as Zone,
-      cx,
-      cy,
-      quad,
-      points: quad.map(fmt).join(" "),
-    });
-  }
-  return zones;
-}
+export const ZONES: ZoneShape[] = RAW_ZONES.map(({ zone, quad }) => {
+  const [cx, cy] = centroid(quad);
+  return {
+    zone,
+    cx,
+    cy,
+    quad,
+    points: quad.map(fmt).join(" "),
+    area: shoelace(quad),
+  };
+});
 
-export const ZONES: ZoneShape[] = buildZones();
+// Đường chia (từ SPLITS đã tối ưu)
+const top1 = lerp(O.topL, O.topR, SPLITS.topA);
+const top2 = lerp(O.topL, O.topR, SPLITS.topB);
+const bot1 = lerp(O.botR, O.botL, SPLITS.botA);
+const bot2 = lerp(O.botR, O.botL, SPLITS.botB);
+const rightMid = lerp(O.ne, O.se, SPLITS.right);
+const leftMid = lerp(O.sw, O.nw, SPLITS.left);
+const iTop1 = lerp(I.tl, I.tr, SPLITS.topA);
+const iTop2 = lerp(I.tl, I.tr, SPLITS.topB);
+const iBot1 = lerp(I.br, I.bl, SPLITS.botA);
+const iBot2 = lerp(I.br, I.bl, SPLITS.botB);
+const iRightMid = lerp(I.tr, I.br, SPLITS.right);
+const iLeftMid = lerp(I.bl, I.tl, SPLITS.left);
+const nwMid = lerp(O.nw, O.topL, SPLITS.nw);
+const neMid = lerp(O.topR, O.ne, SPLITS.ne);
+const seMid = lerp(O.se, O.botR, SPLITS.se);
+const swMid = lerp(O.botL, O.sw, SPLITS.sw);
 
-export const RADIAL_EDGES: [[number, number], [number, number]][] = ZONES.map(
-  (z) => [z.quad[0], z.quad[3]]
-);
+export const ZONE_DIVIDERS: [Pt, Pt][] = [
+  [nwMid, I.tl],
+  [top1, iTop1],
+  [top2, iTop2],
+  [neMid, I.tr],
+  [rightMid, iRightMid],
+  [seMid, I.br],
+  [bot1, iBot1],
+  [bot2, iBot2],
+  [swMid, I.bl],
+  [leftMid, iLeftMid],
+];
 
 // ===================== 40 CAMERA =====================
-// 4 camera / khu, nội suy bilinear bên trong hình thang (không dùng bbox).
 const pad = (n: number) => String(n).padStart(3, "0");
 
 export const CAMERAS: CameraMeta[] = [];
 
 ZONES.forEach((z, zi) => {
-  const [o0, o1, i1, i0] = z.quad;
-  const uv: [number, number][] = [
-    [0.32, 0.28],
-    [0.68, 0.28],
-    [0.32, 0.72],
-    [0.68, 0.72],
+  const [cx, cy] = [z.cx, z.cy];
+  const spread = 26;
+  const spots: Pt[] = [
+    [cx - spread, cy - spread],
+    [cx + spread, cy - spread],
+    [cx - spread, cy + spread],
+    [cx + spread, cy + spread],
   ];
-  uv.forEach(([u, v], oi) => {
-    const alongOuter = lerp(o0, o1, u);
-    const alongInner = lerp(i0, i1, u);
-    const [x, y] = lerp(alongOuter, alongInner, v);
-    const num = zi * 4 + oi + 1;
+
+  spots.forEach((raw, oi) => {
+    const [rawX, rawY] = lerp(raw, [cx, cy], 0.12);
+    // Scale tọa độ camera nhỏ lại 0.82 hướng về tâm [500, 360] để lọt vào lòng chảo chìm sâu
+    const x = 500 + (rawX - 500) * 0.82;
+    const y = 360 + (rawY - 360) * 0.82;
+    
     CAMERAS.push({
-      id: `cam-${pad(num)}`,
-      name: `cam-${pad(num)}`,
+      id: `cam-${pad(zi * 4 + oi + 1)}`,
+      name: `cam-${pad(zi * 4 + oi + 1)}`,
       zone: z.zone,
       x,
       y,
     });
   });
 });
-
-export const ZONE_NAMES: Zone[] = ZONES.map((z) => z.zone);
 
 export const cameraById = (id: string): CameraMeta | undefined =>
   CAMERAS.find((c) => c.id === id);

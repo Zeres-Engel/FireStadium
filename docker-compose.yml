@@ -1,0 +1,10 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: bronze-drum-stadium-frontend:latest
+    container_name: bronze-drum-stadium-frontend
+    ports:
+      - "8080:80"
+    restart: unless-stopped

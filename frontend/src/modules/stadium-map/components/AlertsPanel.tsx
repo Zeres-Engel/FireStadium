@@ -13,7 +13,7 @@ interface Props {
   onGoToCamera: (id: string) => void;
 }
 
-/** Panel danh sách alert đang hoạt động, neo bên phải màn hình. */
+/** Panel danh sách alert đang hoạt động, neo bên phải màn hình theo style Hologram */
 export default function AlertsPanel({ alerts, onGoToCamera }: Props) {
   const sorted = [...alerts].sort((a, b) =>
     b.detectedAt.localeCompare(a.detectedAt)
@@ -39,9 +39,10 @@ export default function AlertsPanel({ alerts, onGoToCamera }: Props) {
             const time = new Date(a.detectedAt).toLocaleTimeString([], {
               hour: "2-digit",
               minute: "2-digit",
+              second: "2-digit",
             });
             return (
-              <li key={a.id} className="alert-item">
+              <li key={a.id} className={`alert-item alert-item--${a.severity}`}>
                 <div className="alert-item__top">
                   <span className="alert-item__type">
                     {a.type === "fire" ? "🔥" : "☁️"} {a.type.toUpperCase()}
@@ -53,25 +54,21 @@ export default function AlertsPanel({ alerts, onGoToCamera }: Props) {
                   <span className="alert-item__zone"> · {cam?.zone}</span>
                 </div>
                 <div className="alert-item__meta">
-                  <span>{Math.round(a.confidence * 100)}% conf</span>
-                  <span>·</span>
-                  <span>{time}</span>
-                  <span
-                    className={
-                      a.state === "handling"
-                        ? "alert-item__state alert-item__state--handling"
-                        : "alert-item__state"
-                    }
-                  >
-                    {a.state === "handling" ? "handling" : "unhandled"}
+                  <span className="alert-item__conf">
+                    {Math.round(a.confidence * 100)}% conf
                   </span>
+                  <span>·</span>
+                  <span className="alert-item__time">Time: {time}</span>
                 </div>
-                <button
-                  className="alert-item__btn"
-                  onClick={() => onGoToCamera(a.cameraId)}
-                >
-                  Open Camera →
-                </button>
+
+                <div className="alert-item__actions">
+                  <button
+                    className="alert-btn-stream"
+                    onClick={() => onGoToCamera(a.cameraId)}
+                  >
+                    [OPEN STREAM]
+                  </button>
+                </div>
               </li>
             );
           })}

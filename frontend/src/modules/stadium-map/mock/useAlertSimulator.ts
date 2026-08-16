@@ -45,7 +45,7 @@ export function useAlertSimulator(intervalMs = 10000) {
     const t = setInterval(() => {
       const alert = makeFakeAlert();
       window.dispatchEvent(
-        new CustomEvent<CameraAlert>("stadium:alert", { detail: alert })
+        new CustomEvent<CameraAlert>("bronze-drum:alert", { detail: alert })
       );
     }, intervalMs);
 
