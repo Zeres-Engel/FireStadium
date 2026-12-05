@@ -1,0 +1,11 @@
+# Reference images for the golden tests. Same format as backend/docker/model-fetch/models.lock:
+#   group | destination path | URL | sha256 | size in bytes
+# Group "fixtures". Download with:  docker compose --profile test run --rm test-fixtures
+#
+# COCO val2017 image #39769 (two cats + two remotes + sofa) — COCO/Flickr, CC BY 2.0. The classic reference for
+# D-FINE/DETR: the original PyTorch gives cat 0.96/0.93, remote 0.92, sofa 0.84.
+# Wildfire smoke plumes (Shelly Fire 2024; Pagami Creek) — Wikimedia Commons, PUBLIC DOMAIN.
+fixtures|images/coco_cats.jpg|http://images.cocodataset.org/val2017/000000039769.jpg|dea9e7ef97386345f7cff32f9055da4982da5471c48d575146c796ab4563b04e|173131
+fixtures|images/smoke_shelly_fire.jpg|https://upload.wikimedia.org/wikipedia/commons/9/96/Shelly_Fire_Smoke_Plume_2024.jpg|9005fb4fff6527a54d034389a49ee211fa13d141ccb83bd71ad01ac821c34582|40639
+fixtures|images/smoke_pagami_creek.jpg|https://upload.wikimedia.org/wikipedia/commons/7/73/Pagami_creek_smoke_plume.jpeg|eb818e18d9463f09c3cdbdb89f976ebc9937d6fb68f9aa3ed8dc22735abfecbd|168992
+fixtures|ATTRIBUTION.txt|inline:coco_cats.jpg - COCO val2017 (Flickr) CC BY 2.0. smoke_shelly_fire.jpg and smoke_pagami_creek.jpg - Wikimedia Commons public domain.|-|-

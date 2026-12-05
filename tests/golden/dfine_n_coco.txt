@@ -1,0 +1,13 @@
+# Golden test of D-FINE-N (COCO) on real images, through the exact DeepStream + TensorRT FP16 + C++ parser pipeline.
+# Run: MODEL_NAME=dfine_n_coco GOLDEN_SUITE=dfine_n_coco docker compose --profile test run --rm model-golden
+#
+# Expected values come from an INDEPENDENT REFERENCE (the original HuggingFace PyTorch, not from this pipeline itself):
+#   coco_cats.jpg -> cat 0.96 [12,55,316,471], cat 0.93 [340,26,640,372], remote 0.92 [40,73,176,118], sofa 0.84
+# Scores are set a little below the reference to allow for FP16/scale tolerance; IoU >= 0.5 by default.
+#
+# Syntax: see the top of backend/core/tools/fs_detect.cpp
+/fixtures/images/coco_cats.jpg | cat>=0.85@12,55,316,471 ; cat>=0.85@340,26,640,372 ; cat>=0.8#2 ; remote>=0.85@40,73,176,118 ; sofa>=0.75 ; !person>=0.3 ; !car>=0.3 ; !bus>=0.3
+
+# Negations on scenes WITHOUT prominent COCO objects: the COCO model must not "see" cars/people in a smoke plume.
+/fixtures/images/smoke_shelly_fire.jpg | !cat>=0.5 ; !dog>=0.5 ; !bus>=0.5
+/fixtures/images/smoke_pagami_creek.jpg | !person>=0.5 ; !car>=0.5 ; !bus>=0.5

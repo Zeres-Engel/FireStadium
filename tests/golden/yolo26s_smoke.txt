@@ -1,0 +1,13 @@
+# Golden test of the smoke TEST-SUBJECT model (YOLO26s, v8 format, 1 class smoke) on real smoke images + negative images.
+# Run: MODEL_NAME=yolo26s_smoke MODEL_ARCH=yolov8 DETECT_THRESHOLD=0.25 GOLDEN_SUITE=yolo26s_smoke \
+#       docker compose --profile test run --rm model-golden
+#
+# Independent reference = ONNX Runtime CPU on the same ONNX (letterbox 640, /255):
+#   smoke_shelly_fire  -> smoke 0.63 [262,179,634,437]
+#   smoke_pagami_creek -> smoke 0.60 [9,291,556,629]
+# The model only scores ~0.6 (published mAP@50 94%), so the threshold is set to 0.4.
+/fixtures/images/smoke_shelly_fire.jpg | smoke>=0.4@262,179,634,437
+/fixtures/images/smoke_pagami_creek.jpg | smoke>=0.4@9,291,556,629
+
+# NEGATIVE: an image with no smoke (two cats indoors) must not report smoke. Catches gross false alarms.
+/fixtures/images/coco_cats.jpg | !smoke>=0.25
