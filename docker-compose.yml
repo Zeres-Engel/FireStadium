@@ -1,10 +1,361 @@
+# Dockerfiles live in backend/docker/ and frontend/docker/ (see the top of each file for how to build them individually).
+#
+#   No GPU (simulated worker)  : docker compose --profile sim up --build -d
+#   With GPU (real DeepStream) : docker compose --profile gpu up --build -d
+#   Dev frontend (HMR)         : docker compose --profile dev up --build frontend-dev
+
+# ---- Shared configuration ----
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"   # rotate logs, avoid filling the disk
+    max-file: "3"
+
+# Reduce the attack surface: drop every capability, disallow privilege escalation.
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+# Shared configuration of core and model-prepare (SAME image, SAME environment variables: the nvinfer config is rendered
+# from these variables, so the engine-building job MUST see the same values as the worker — especially BATCH_SIZE, NETWORK_MODE).
+x-core-base: &core-base
+  build:
+    context: ./backend
+    dockerfile: docker/core.Dockerfile
+  image: bronze-drum-stadium-core:latest
+  environment:
+    KAFKA_BROKERS: kafka:9092
+    CAMERAS_PER_GPU: ${CAMERAS_PER_GPU:-96}
+    RTSP_URI_TEMPLATE: ${RTSP_URI_TEMPLATE:-rtsp://nvr.local:554/{id}}
+    # ---- Model: ./models/<MODEL_NAME>/{model.onnx,labels.txt} (see models/README.md) ----
+    MODEL_NAME: ${MODEL_NAME:-dfine_n_coco}
+    MODEL_ARCH: ${MODEL_ARCH:-dfine} # dfine (main) | yolov8 (test subject/compatibility)
+    PGIE_CONFIG: ${PGIE_CONFIG:-} # empty = render from the template; set = use your own config file
+    PGIE_TEMPLATE: ${PGIE_TEMPLATE:-} # empty = pgie_<MODEL_ARCH>.txt.in; (the negative-control test uses a deliberately broken one)
+    BATCH_SIZE: ${BATCH_SIZE:-96} # engine batch; <= CAMERAS_PER_GPU
+    NETWORK_MODE: ${NETWORK_MODE:-2} # 0=FP32 1=INT8 2=FP16
+    DETECT_THRESHOLD: ${DETECT_THRESHOLD:-0.30} # score threshold in the parser
+    INFER_INTERVAL: ${INFER_INTERVAL:-0} # N>0: skip N batches between two inferences (reduces GPU load)
+    # Which alert type each model label counts as (self-trained model: fire,smoke,flare — the defaults match it directly)
+    FIRE_LABELS: ${FIRE_LABELS:-fire}
+    SMOKE_LABELS: ${SMOKE_LABELS:-smoke}
+    FLARE_LABELS: ${FLARE_LABELS:-flare}
+    MIN_CONF: ${MIN_CONF:-0.5}
+    MUX_LIVE: ${MUX_LIVE:-1} # 1 for real RTSP; 0 only when testing with files
+    MUX_TIMEOUT_US: ${MUX_TIMEOUT_US:-40000} # batched-push-timeout; cameras are 30fps so <= 33000
+    DROP_FRAME_INTERVAL: ${DROP_FRAME_INTERVAL:-0} # N>0: drop frames at the decoder to reduce GPU load
+  volumes:
+    - ./models:/models # model + built TensorRT engine (cache); drop a self-trained model into ./models/<name>/
+
 services:
+  # ===== Kafka (KRaft, no ZooKeeper). 1 broker for dev; production: 3 brokers + replication 3 =====
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: bronze-drum-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false" # topics are declared explicitly in kafka-init
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+    stop_grace_period: 60s # lets the broker close segments/logs cleanly
+    logging: *default-logging
+    restart: unless-stopped
+
+  # One-shot job: create/converge topics (backend/docker/kafka/create-topics.sh).
+  #  fs.detections 12 partitions (key=camera_id) · fs.heartbeats 3 · fs.assignments 1 partition COMPACTED
+  kafka-init:
+    build:
+      context: ./backend/docker/kafka
+    image: bronze-drum-stadium-kafka-init:latest
+    environment:
+      BOOTSTRAP: kafka:9092
+      REPLICATION: ${KAFKA_REPLICATION:-1}
+      MIN_ISR: ${KAFKA_MIN_ISR:-1}
+    depends_on:
+      kafka:
+        condition: service_healthy
+    logging: *default-logging
+    restart: "no"
+
+  # ===== Control-plane in C++ (backend/app): scheduler + API + SSE =====
+  backend:
+    build:
+      context: ./backend
+      dockerfile: docker/app.Dockerfile
+      target: api
+    image: bronze-drum-stadium-backend:latest
+    container_name: bronze-drum-stadium-backend
+    <<: *hardening
+    read_only: true # the API writes nothing to disk
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      TOTAL_CAMERAS: ${TOTAL_CAMERAS:-966}
+      CAMERAS_PER_GPU: ${CAMERAS_PER_GPU:-96} # 1 L4 card stably handles 96 cameras @ ~70% util
+      # Control-plane timings (production defaults). The e2e tests lower them to run fast.
+      WORKER_TIMEOUT: ${WORKER_TIMEOUT:-15}
+      REBALANCE_DEBOUNCE: ${REBALANCE_DEBOUNCE:-2}
+      ALERT_COOLDOWN: ${ALERT_COOLDOWN:-30}
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    mem_limit: 1g
+    pids_limit: 512
+    stop_grace_period: 20s
+    logging: *default-logging
+    restart: unless-stopped
+    # healthcheck: taken from the image (`fs_api --health`)
+
+  # ===== MODEL: download the ORIGINAL D-FINE nano weights (COCO, HuggingFace checkpoint) into ./models, verify sha256 =====
+  #   docker compose --profile models run --rm model-fetch                       # download only
+  #   FETCH_PRETRAINED=1 docker compose --profile models run --rm model-fetch   # + PyTorch weights for fine-tuning
+  # (the gpu profile calls it automatically before core). Self-trained model: put it in ./models/<name>/ then set MODEL_NAME=<name>.
+  model-fetch:
+    profiles: ["models", "gpu"]
+    build:
+      context: ./backend/docker/model-fetch
+    image: bronze-drum-stadium-model-fetch:latest
+    <<: *hardening
+    user: "10001:10001" # same uid as core so that core can write the engine cache
+    environment:
+      MODEL: ${MODEL_NAME:-dfine_n_coco}
+      FETCH_PRETRAINED: ${FETCH_PRETRAINED:-0}
+    volumes:
+      - ./models:/models
+    logging: *default-logging
+    restart: "no"
+
+  # Export a HuggingFace checkpoint -> ONNX matching the core contract (logits + pred_boxes), then VERIFY it numerically
+  # against PyTorch (deviation above tolerance = failure). Skipped if model.onnx already exists.
+  # One-time conversion tool (Python/PyTorch, CPU only) — separate from the C++ backend at run time.
+  # The prebuilt ONNX onnx-community/dfine_n_coco-ONNX is NOT usable (deviates from the original model, measured), so it is not downloaded.
+  #   Self-trained model (your HF checkpoint):
+  #   docker compose --profile models run --rm model-export --source /models/fire_flare_v1/hf --out /models/fire_flare_v1
+  model-export:
+    profiles: ["models", "gpu"]
+    build:
+      context: ./backend/docker/model-export
+    image: bronze-drum-stadium-model-export:latest
+    <<: *hardening
+    # By default export the selected model (MODEL_NAME) from the checkpoint downloaded at ./models/<MODEL_NAME>/hf
+    command: ["--source", "/models/${MODEL_NAME:-dfine_n_coco}/hf", "--out", "/models/${MODEL_NAME:-dfine_n_coco}"]
+    volumes:
+      - ./models:/models
+    depends_on:
+      model-fetch:
+        condition: service_completed_successfully
+    logging: *default-logging
+    restart: "no"
+
+  # One-shot job: check the model, render the nvinfer config and BUILD THE TensorRT ENGINE (a few minutes), then exit.
+  # Same image + env as core (x-core-base). This way 12 workers do not all build/write the same engine file.
+  model-prepare:
+    profiles: ["gpu"]
+    <<: [*hardening, *core-base]
+    init: true
+    command: ["--prepare"]
+    depends_on:
+      model-export:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu, video, utility]
+    healthcheck:
+      disable: true
+    logging: *default-logging
+    restart: "no"
+
+  # ===== CORE ENGINE: DeepStream C++ (backend/core). Run: docker compose --profile gpu up --build -d =====
+  # 12 workers = 11 cards minimum (ceil(966/96)) + 1 spare card for N+1. 1 replica = 1 L4 card.
+  # On a multi-GPU cluster: give each worker its own GPU via device_ids (and GPU_ID if on the same host).
+  # Cameras get their URI from RTSP_URI_TEMPLATE or CAMERA_URI_FILE (JSON id -> uri).
+  core:
+    profiles: ["gpu"]
+    <<: [*hardening, *core-base]
+    init: true # tini as PID 1: reaps child processes (gst-plugin-scanner) so they do not become zombies
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      model-prepare: # the TensorRT engine is already built (one-shot job) => workers come up in a few seconds
+        condition: service_completed_successfully
+    deploy:
+      replicas: ${CORE_REPLICAS:-12}
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu, video, utility]
+    stop_grace_period: 30s # producer flush up to 10s + pipeline stop
+    logging: *default-logging
+    restart: unless-stopped
+    # healthcheck: taken from the image (alive file written on every heartbeat)
+
+  # SIMULATED worker (C++, no GPU) — only for trying out the control-plane (scheduler/failover/load) when there are not enough GPUs.
+  # Shares the Kafka client + protocol with core. Not for production use.
+  sim-worker:
+    profiles: ["sim"]
+    build:
+      context: ./backend
+      dockerfile: docker/app.Dockerfile
+      target: sim
+    image: bronze-drum-stadium-sim:latest
+    <<: *hardening
+    read_only: true
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      CAMERAS_PER_GPU: ${CAMERAS_PER_GPU:-96}
+      SIM_EVENTS_PER_MIN: "1"
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+    deploy:
+      replicas: ${SIM_REPLICAS:-12}
+    mem_limit: 128m
+    stop_grace_period: 15s
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ===================== TESTS (profile "test") — run via tests/run-all.sh =====================
+  # Download the reference images (sha256 pinned in tests/fixtures.lock) into ./tests/fixtures.
+  test-fixtures:
+    profiles: ["test"]
+    build:
+      context: ./backend/docker/model-fetch
+    image: bronze-drum-stadium-model-fetch:latest
+    <<: *hardening
+    user: "10001:10001"
+    environment:
+      MODEL: fixtures
+      MODELS_DIR: /fixtures
+      LOCK: /lock/fixtures.lock
+    volumes:
+      - ./tests/fixtures:/fixtures
+      - ./tests/fixtures.lock:/lock/fixtures.lock:ro
+    logging: *default-logging
+    restart: "no"
+
+  # GOLDEN test of the model on real images, through the exact DeepStream pipeline + production config (fs_detect).
+  # Pick the model + assertion suite: GOLDEN_SUITE=<name> (tests/golden/<name>.txt), with the matching MODEL_NAME/MODEL_ARCH.
+  model-golden:
+    profiles: ["test"]
+    <<: [*hardening, *core-base]
+    init: true
+    entrypoint: ["/opt/core/bin/fs_detect"]
+    command: ["--suite", "/tests/golden/${GOLDEN_SUITE:-dfine_n_coco}.txt"]
+    volumes:
+      - ./models:/models
+      - ./tests:/tests:ro
+      - ./tests/fixtures:/fixtures:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu, video, utility]
+    healthcheck:
+      disable: true
+    logging: *default-logging
+    restart: "no"
+
+  # End-to-end test of the control plane over real Kafka: "virtual workers" send heartbeats/detections, checking the backend's scheduler,
+  # failover, dedup, DLQ, SSE (fs_e2e). Needs: kafka, kafka-init, backend (NO real/simulated worker).
+  e2e:
+    profiles: ["test"]
+    build:
+      context: ./backend
+      dockerfile: docker/app.Dockerfile
+      target: e2e
+    image: bronze-drum-stadium-e2e:latest
+    <<: *hardening
+    read_only: true
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      API_URL: http://backend:8000
+      TOTAL_CAMERAS: ${TOTAL_CAMERAS:-966}
+      CAMERAS_PER_GPU: ${CAMERAS_PER_GPU:-96}
+      WORKER_TIMEOUT: ${WORKER_TIMEOUT:-15}
+      ALERT_COOLDOWN: ${ALERT_COOLDOWN:-30}
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging: *default-logging
+    restart: "no"
+
+  # ===== Frontend production: unprivileged nginx, port 8080 =====
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
+      target: runtime
     image: bronze-drum-stadium-frontend:latest
     container_name: bronze-drum-stadium-frontend
+    <<: *hardening
+    read_only: true
+    environment:
+      API_UPSTREAM: http://backend:8000
+      # Content-Security-Policy-Report-Only to try the policy without blocking
+      CSP_HEADER_NAME: ${CSP_HEADER_NAME:-Content-Security-Policy}
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=755 # the entrypoint writes default.conf generated from the template
+    depends_on:
+      backend:
+        condition: service_healthy
     ports:
-      - "8080:80"
+      - "8080:8080"
+    mem_limit: 128m
+    pids_limit: 128
+    stop_grace_period: 15s
+    logging: *default-logging
     restart: unless-stopped
+    # healthcheck: taken from the image (GET /healthz)
+
+  # ===== Frontend DEV: Vite + HMR, source code mounted. Run: docker compose --profile dev up --build frontend-dev =====
+  frontend-dev:
+    profiles: ["dev"]
+    build:
+      context: ./frontend
+      dockerfile: docker/Dockerfile.dev
+    image: bronze-drum-stadium-frontend-dev:latest
+    <<: *hardening
+    environment:
+      VITE_API_PROXY: http://backend:8000
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html:ro
+      - ./frontend/vite.config.ts:/app/vite.config.ts:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:5173"
+    logging: *default-logging
+    restart: "no"
+
+volumes:
+  kafka-data:

@@ -1,0 +1,24 @@
+# Version lock + checksums for model artifacts. Format, one row per line:
+#   group | destination path (inside the models directory) | URL | sha256 | size in bytes
+# Group = model name (MODEL=...) or "pretrained" (only downloaded when FETCH_PRETRAINED=1).
+# HuggingFace URLs are pinned by COMMIT (not "main") => downloading again always yields exactly this file.
+# To add a new model: add rows with the same group name; take the sha256 from the official source, then re-check it yourself.
+#
+# ---- D-FINE nano, ORIGINAL weights (COCO, 80 classes, 42.8 AP; Apache-2.0 license) ----
+# Source: ustc-community/dfine-nano-coco (HuggingFace transformers checkpoint of the exact D-FINE-N weights).
+# Only the PyTorch checkpoint is downloaded here. The ONNX file is NOT prefetched: onnx-community/dfine_n_coco-ONNX deviates
+# very far from the original model (max|Δlogits| ≈ 8.8; the COCO cat image misses both cats). The ONNX is produced by the
+# model-export job (backend/docker/model-export), which verifies it numerically against PyTorch.
+dfine_n_coco|dfine_n_coco/hf/model.safetensors|https://huggingface.co/ustc-community/dfine-nano-coco/resolve/066438d3d8f0da137a37b38fdf3368fd4afceced/model.safetensors|19e06bdc873da819920a8d373b879721a5b9759d822f8213220bb09abbdab58b|15278996
+dfine_n_coco|dfine_n_coco/hf/config.json|https://huggingface.co/ustc-community/dfine-nano-coco/resolve/066438d3d8f0da137a37b38fdf3368fd4afceced/config.json|7edf2d96d3deb10aa4ec920be0e8e444b617454545bb58093e32bd8e2b96fa2f|6557
+dfine_n_coco|dfine_n_coco/hf/preprocessor_config.json|https://huggingface.co/ustc-community/dfine-nano-coco/resolve/066438d3d8f0da137a37b38fdf3368fd4afceced/preprocessor_config.json|cd38cd59999e7a95d68e487fbe5132df3d4e5c32a0836add57e6126ba0c4eaf1|444
+#
+# ---- Original PyTorch weights in the D-FINE repo format (.pth) for FINE-TUNING with the Peterande/D-FINE repo ----
+pretrained|_pretrained/dfine_n_coco.pth|https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_n_coco.pth|41973938d2784d38a9836990d805b8392855ebf611aba55f0f7add90e110744c|15489558
+#
+# ---- TEST-SUBJECT model with real smoke (YOLO26s, v8 format, 1 class "smoke", mAP@50 94%, CC BY 4.0) ----
+# Only for testing the pipeline on real smoke (D-FINE is the project's main model but has no fire/smoke/flare build yet).
+# Usage: MODEL_NAME=yolo26s_smoke MODEL_ARCH=yolov8 MIN_CONF=0.25 DETECT_THRESHOLD=0.25
+yolo26s_smoke|yolo26s_smoke/model.onnx|https://huggingface.co/kenantabak/yolo26s-wildfire-smoke-early-detection-tr/resolve/1fc055637a1c5dc64d2026930dfd6de2f879cf15/best.onnx|57478ad2269bf3a1691619c98bb2e85bdf83265d1acbb4deb94592c9b223e21d|38054802
+yolo26s_smoke|yolo26s_smoke/labels.txt|inline:smoke|-|-
+yolo26s_smoke|yolo26s_smoke/ATTRIBUTION.txt|inline:Model: kenantabak/yolo26s-wildfire-smoke-early-detection-tr (Kenan Tabak - EVREN platform). License CC BY 4.0. Used to test the pipeline on forest smoke.|-|-

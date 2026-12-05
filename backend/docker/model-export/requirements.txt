@@ -1,0 +1,8 @@
+# Pin the verified versions (D-FINE-N export, ONNX vs PyTorch deviation ~1.5e-4). When upgrading, re-run
+# the verification step of export_dfine.py before trusting the result.
+torch==2.15.0+cpu
+transformers==5.26.0
+onnx==1.23.2
+onnxruntime==1.32.0
+numpy==2.5.5
+pillow==13.0.0

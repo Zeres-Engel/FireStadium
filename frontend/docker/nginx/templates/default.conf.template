@@ -1,0 +1,84 @@
+# Processed by the nginx image entrypoint: variables of the form ${NAME} (only defined environment variables)
+# are substituted, while nginx variables ($uri, $host, ...) are left untouched.
+#
+#   API_UPSTREAM         backend address, default http://backend:8000
+#   NGINX_LOCAL_RESOLVERS DNS resolver (the entrypoint reads it from /etc/resolv.conf: Docker=127.0.0.11)
+#   CSP_HEADER_NAME      Content-Security-Policy | Content-Security-Policy-Report-Only
+#
+# NOTE: add_header inside a location DISCARDS the add_header directives inherited from server{}. So the
+# locations below deliberately do NOT use add_header; caching is set with `expires`.
+
+server {
+  listen 8080;
+  listen [::]:8080;
+  server_name _;
+
+  root  /usr/share/nginx/html;
+  index index.html;
+
+  # ---- Security headers (applied to every response) ----
+  add_header X-Content-Type-Options    "nosniff" always;
+  add_header X-Frame-Options           "DENY" always;
+  add_header Referrer-Policy           "strict-origin-when-cross-origin" always;
+  add_header Permissions-Policy        "camera=(), microphone=(), geolocation=(), payment=()" always;
+  add_header Cross-Origin-Opener-Policy "same-origin" always;
+  # CSP matches exactly what the frontend loads:
+  #   - Google Fonts (index.html): styles from fonts.googleapis.com, font files from fonts.gstatic.com
+  #   - style="..." from React/SVG: needs 'unsafe-inline' for style-src (inline is NOT allowed for scripts)
+  #   - w3schools.com demo video on the camera page (placeholder) -> remove from media-src once there is a real stream
+  #   - API/SSE on the same origin (/api/) -> connect-src 'self'
+  # To try it without blocking: set CSP_HEADER_NAME=Content-Security-Policy-Report-Only
+  add_header ${CSP_HEADER_NAME} "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: https://www.w3schools.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+
+  # ---- Healthcheck for Docker/orchestrator (not logged) ----
+  location = /healthz {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  # ---- API + SSE -> backend ----
+  location /api/ {
+    # `resolver` + variable: nginx re-resolves the backend name via DNS (TTL 10s) instead of hard-coding the IP at
+    # startup -> a backend restart/IP change does not cause 502, and the frontend still comes up when the backend is not ready.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    set $api_upstream ${API_UPSTREAM};
+    proxy_pass $api_upstream;          # a variable without a URI => keeps the path /api/... unchanged
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";    # required for keep-alive/SSE with an HTTP/1.1 upstream
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # SSE: no buffering, no cache, no compression; long-lived connection (the backend sends a keepalive every 15s).
+    proxy_buffering off;
+    proxy_cache     off;
+    gzip            off;
+    proxy_connect_timeout 5s;
+    proxy_read_timeout    1h;
+    proxy_send_timeout    1h;
+
+    limit_conn perip 20;               # at most 20 concurrent connections per IP
+    limit_req  zone=api burst=60 nodelay;
+  }
+
+  # ---- Vite build assets: names contain a content hash => cache for 1 year ----
+  location /assets/ {
+    try_files $uri =404;               # a missing file gives 404, NOT index.html (prevents JS from "reading" HTML)
+    expires 1y;
+  }
+
+  # ---- Block hidden files (.git, .env, ...) ----
+  location ~ /\. {
+    deny all;
+    return 404;
+  }
+
+  # ---- SPA: every route (/map, /zones/..., /cameras/...) returns index.html, not cached ----
+  location / {
+    try_files $uri $uri/ /index.html;
+    expires -1;                        # Cache-Control: no-cache => always fetch the new index after a deploy
+  }
+}

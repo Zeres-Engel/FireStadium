@@ -10,3 +10,14 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.tsbuildinfo
+# C++ build
+**/build/
+
+# Heavy models: not committed to git (downloaded by model-fetch); keep only the README
+/models/*
+!/models/README.md
+
+# Testing: downloaded reference images, logs, auto-generated mutants
+/tests/fixtures/
+/tests/.logs/
+/tests/mutants/

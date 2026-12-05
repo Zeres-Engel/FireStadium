@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1.7
+#
+# Frontend DEV: Vite dev server + HMR in a container (not for production).
+#
+#   Build context : ./frontend
+#   Dockerfile    : frontend/docker/Dockerfile.dev
+#
+# Use via compose (source code is mounted so edits show up immediately):
+#   docker compose --profile dev up --build frontend-dev      -> http://localhost:5173
+#
+# API calls: Vite proxies /api -> $VITE_API_PROXY (compose sets http://backend:8000).
+# Bind mounts on Windows/macOS do not emit file events => enable polling (CHOKIDAR_USEPOLLING).
+
+ARG NODE_VERSION=20
+FROM node:${NODE_VERSION}-alpine
+
+ENV NODE_ENV=development \
+    CHOKIDAR_USEPOLLING=true \
+    CHOKIDAR_INTERVAL=300 \
+    npm_config_update_notifier=false
+
+WORKDIR /app
+# Directory owned by user `node` so that Vite can write its cache (node_modules/.vite).
+RUN chown node:node /app
+USER node
+
+COPY --chown=node:node package.json package-lock.json ./
+RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 \
+    npm ci --no-audit --no-fund
+
+# Initial copy; when run through compose these files are overridden by bind mounts.
+COPY --chown=node:node tsconfig.json vite.config.ts index.html ./
+COPY --chown=node:node src src
+
+EXPOSE 5173
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
+    CMD wget -q --spider http://127.0.0.1:5173/ || exit 1
+
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]

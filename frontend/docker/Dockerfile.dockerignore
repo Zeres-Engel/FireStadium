@@ -1,0 +1,10 @@
+# Allowlist: only put into the context what docker/Dockerfile actually COPYs.
+# (node_modules, dist, .git, notes... are not brought into the context, so builds are fast and the cache is stable.)
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!index.html
+!src
+!docker/nginx
