@@ -1,0 +1,43 @@
+# Template nvinfer for YOLO-family models in v8 style (test / compatibility). fs_core renders this file to
+# /tmp/pgie_<MODEL_NAME>.txt (core/src/pgie.cpp). The dollar sign + curly braces variables are the same as in pgie_dfine.txt.in.
+# Selected with MODEL_ARCH=yolov8. The main model of the project is D-FINE (pgie_dfine.txt.in).
+#
+# Contract: input images [B,3,H,W] RGB 0..1 letterbox; output0 [B,4+C,A] (cx,cy,w,h in pixels + class probabilities
+# already sigmoid). NMS is done by nvinfer (unlike D-FINE).
+
+[property]
+gpu-id=${GPU_ID}
+
+# ---- Preprocessing: letterbox like Ultralytics (keep aspect ratio, pad both sides), divide by 255 ----
+net-scale-factor=0.00392156862745098
+model-color-format=0
+network-input-order=0
+maintain-aspect-ratio=1
+symmetric-padding=1
+infer-dims=3;${INPUT_SIZE};${INPUT_SIZE}
+
+# ---- Model + TensorRT engine (the engine name contains a hash of the ONNX content) ----
+onnx-file=${MODEL_DIR}/model.onnx
+model-engine-file=${ENGINE_FILE}
+labelfile-path=${MODEL_DIR}/labels.txt
+batch-size=${BATCH_SIZE}
+network-mode=${NETWORK_MODE}
+
+# ---- Inference ----
+gie-unique-id=1
+process-mode=1
+network-type=0
+num-detected-classes=${NUM_CLASSES}
+interval=${INFER_INTERVAL}
+
+# ---- Post-processing: C++ parser + nvinfer NMS ----
+output-blob-names=output0
+parse-bbox-func-name=NvDsInferParseYoloV8
+custom-lib-path=${PARSER_LIB}
+# 2 = NMS
+cluster-mode=2
+
+[class-attrs-all]
+pre-cluster-threshold=${DETECT_THRESHOLD}
+nms-iou-threshold=0.45
+topk=100

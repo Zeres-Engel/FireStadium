@@ -1,0 +1,50 @@
+# Template nvinfer (primary GIE) for D-FINE. Do NOT hand-edit the rendered file: fs_core renders this file
+# to /tmp/pgie_<MODEL_NAME>.txt at startup (core/src/pgie.cpp), substituting the following variables (dollar sign + curly braces form):
+#   GPU_ID BATCH_SIZE INPUT_SIZE NETWORK_MODE PRECISION NUM_CLASSES MODEL_DIR PARSER_LIB ENGINE_FILE
+#   DETECT_THRESHOLD INFER_INTERVAL
+# NUM_CLASSES comes from the line count of labels.txt => drop in a new model (following the convention) and it just works.
+#
+# Model contract (see models/README.md):
+#   input  pixel_values [B,3,H,W]  RGB 0..1, direct resize to H×W (aspect ratio not preserved)
+#   output logits [B,Q,C] (before sigmoid) + pred_boxes [B,Q,4] (cx,cy,w,h normalized)
+
+[property]
+gpu-id=${GPU_ID}
+
+# ---- Preprocessing: exactly as D-FINE RTDetrImageProcessor ----
+# divide by 255, do NOT subtract mean / divide by std; RGB; direct resize to INPUT_SIZE×INPUT_SIZE
+net-scale-factor=0.00392156862745098
+model-color-format=0
+network-input-order=0
+maintain-aspect-ratio=0
+symmetric-padding=0
+# The ONNX has dynamic axes (batch/height/width): pin C;H;W for nvinfer (batch comes from batch-size).
+# (network-input-shape is NOT an nvinfer key — it belongs to the nvdspreprocess plugin.)
+infer-dims=3;${INPUT_SIZE};${INPUT_SIZE}
+
+# ---- Model + TensorRT engine (cached next to the ONNX; the first build takes a few minutes) ----
+# ENGINE_FILE contains a fingerprint of the model.onnx content: change the model => engine name changes => a new engine is built automatically.
+onnx-file=${MODEL_DIR}/model.onnx
+model-engine-file=${ENGINE_FILE}
+labelfile-path=${MODEL_DIR}/labels.txt
+batch-size=${BATCH_SIZE}
+# 0=FP32 1=INT8 2=FP16
+network-mode=${NETWORK_MODE}
+
+# ---- Inference ----
+gie-unique-id=1
+process-mode=1
+network-type=0
+num-detected-classes=${NUM_CLASSES}
+# number of batches skipped between two inferences (0 = every batch). A lever to reduce GPU load besides DROP_FRAME_INTERVAL.
+interval=${INFER_INTERVAL}
+
+# ---- Post-processing: dedicated C++ parser (D-FINE needs no NMS => cluster-mode=4) ----
+output-blob-names=logits;pred_boxes
+parse-bbox-func-name=NvDsInferParseDFine
+custom-lib-path=${PARSER_LIB}
+cluster-mode=4
+
+[class-attrs-all]
+# the parser applies this threshold per class before returning bboxes
+pre-cluster-threshold=${DETECT_THRESHOLD}
