@@ -12,7 +12,7 @@ import {
 const toPts = (arr: [number, number][]): string =>
   arr.map((p) => `${p[0]},${p[1]}`).join(" ");
 
-/** Tạo path bát giác bo góc mượt (rounded octagon) */
+/** Build a smooth rounded-octagon path */
 function roundedPath(pts: [number, number][], r: number): string {
   const n = pts.length;
   if (n < 3) return toPts(pts);
@@ -44,7 +44,7 @@ interface Props {
   onDrumClick?: () => void;
 }
 
-/** Nhãn phụ kiểu Trống Đồng cho các zone */
+/** Bronze-drum-style subtitle labels for the zones */
 const ZONE_SUBTITLES: Record<Zone, string> = {
   "Zone 1": "",
   "Zone 2": "",
@@ -70,33 +70,33 @@ export default function StadiumLayout({
   const centerX = 500;
   const centerY = 360;
 
-  // Zone đang được trỏ chuột (hover) — hiển thị tooltip tên zone
+  // Zone currently hovered — shows the zone-name tooltip
   const [hoverZone, setHoverZone] = useState<Zone | null>(null);
 
-  // ===== THÔNG SỐ TRỐNG ĐỒNG ĐÔNG SƠN (hình dáng 5 tầng cổ trống) =====
-  // Mô phỏng dáng trống cổ: miệng → cổ thắt nhẹ → tang phình bầu → eo thon → chân loe
+  // ===== DONG SON BRONZE DRUM PARAMETERS (5-tier drum shape) =====
+  // Imitates the ancient drum shape: mouth → slightly narrowed neck → bulging chest → slim waist → flared base
   const DRUM = { cx: 500, cy: 360, segs: 36 };
   const RINGS = [
-    // [y, rx, ry] — từ miệng (trên) xuống chân (dưới)
-    // Tọa độ rx, ry được hiệu chỉnh toán học theo tỉ lệ phối cảnh (perspective) 
-    // để bù trừ độ phóng đại góc nghiêng 3D, giúp trống thon gọn, thẳng dáng, không lồi cánh ở hai hông.
-    { y: 330, rx: 460, ry: 320 }, // 0: Miệng trống (Top Hoop)
-    { y: 362, rx: 440, ry: 306 }, // 1: Cổ trống (Neck) — thắt nhẹ, bù phối cảnh
-    { y: 412, rx: 430, ry: 298 }, // 2: Tang trống (Chest) — phình bầu nhẹ, bù phối cảnh
-    { y: 486, rx: 394, ry: 274 }, // 3: Eo trống (Waist) — thon gọn, bù phối cảnh
-    { y: 548, rx: 385, ry: 268 }, // 4: Chân trống (Base) — chân đế loe thẳng đứng, bù phối cảnh
+    // [y, rx, ry] — from the mouth (top) down to the base (bottom)
+    // The rx, ry values are mathematically adjusted for the perspective ratio
+    // to compensate for the magnification from the 3D tilt, keeping the drum slim and straight with no bulging at the sides.
+    { y: 330, rx: 460, ry: 320 }, // 0: Drum mouth (Top Hoop)
+    { y: 362, rx: 440, ry: 306 }, // 1: Neck — slightly narrowed, perspective-compensated
+    { y: 412, rx: 430, ry: 298 }, // 2: Chest — gently bulging, perspective-compensated
+    { y: 486, rx: 394, ry: 274 }, // 3: Waist — slim, perspective-compensated
+    { y: 548, rx: 385, ry: 268 }, // 4: Base — upright flared foot, perspective-compensated
   ];
   const ringPoints = RINGS.map((r) =>
     Array.from({ length: DRUM.segs + 1 }, (_, i) => {
-      const ang = (i / DRUM.segs) * Math.PI; // nửa mặt trước
+      const ang = (i / DRUM.segs) * Math.PI; // front half
       return {
         x: DRUM.cx + r.rx * Math.cos(ang),
         y: r.y + r.ry * Math.sin(ang),
-        sug: r.y, // vẻ họa tiết dựa theo độ cao
+        sug: r.y, // pattern appearance based on height
       };
     })
   );
-  // Dựng các dải hông nối giữa hai vành kế tiếp (5 tầng → 4 dải bên)
+  // Build the side bands linking each pair of consecutive rings (5 tiers → 4 side bands)
   const drumBands = RINGS.slice(0, -1).map((_, i) => {
     const topRing = ringPoints[i];
     const botRing = ringPoints[i + 1];
@@ -106,12 +106,12 @@ export default function StadiumLayout({
     ].join(" ");
   });
 
-  // Vành miệng trống ở trên cao (Z = 40px)
+  // Drum mouth rim at the top (Z = 40px)
   const outerHoop = { rx: 442, ry: 308 };
   const innerHoop = { rx: 406, ry: 282 };
 
-  // ===== SCALE KHÁN ĐÀI NHỎ LẠI ĐỂ LỌT SÂU HẲN VÀO LÒNG TRỐNG =====
-  // Nhân hệ số 0.82 để tạo khoảng hở làm vách dốc sâu hoắm xuống dưới
+  // ===== SHRINK THE STANDS SO THEY SIT DEEP INSIDE THE DRUM =====
+  // Multiply by 0.82 to leave a gap for the deep sloped walls going down
   const scaleRatio = 0.82;
   const scalePt = (pt: [number, number]): [number, number] => [
     centerX + (pt[0] - centerX) * scaleRatio,
@@ -127,10 +127,10 @@ export default function StadiumLayout({
     h: PITCH.h * scaleRatio,
   };
 
-  // Tạo path bát giác bo góc mượt của khán đài sâu
+  // Build the smooth rounded-octagon path of the sunken stands
   const clipOctPath = roundedPath(SCALED_OCTAGON_POINTS, 28);
 
-  // Tạo vách dốc giếng sâu (Sloped inner walls) từ đường tròn miệng trống (Z=40px) xuống bát giác khán đài (Z=-80px)
+  // Build the sloped inner walls of the deep well from the drum-mouth circle (Z=40px) down to the stands octagon (Z=-80px)
   const slopedWallPolygons = SCALED_OCTAGON_POINTS.map((octPt, i) => {
     const nextIdx = (i + 1) % SCALED_OCTAGON_POINTS.length;
     const octPtNext = SCALED_OCTAGON_POINTS[nextIdx];
@@ -151,7 +151,7 @@ export default function StadiumLayout({
     return [circPt1, circPt2, octPtNext, octPt] as [number, number][];
   });
 
-  // Tạo các nét ngôi sao mặt trời 12 cánh quanh tâm sân đấu dốc
+  // Build the strokes of the 12-ray sun star around the centre of the sloped pitch
   const sunRays = Array.from({ length: 12 }).map((_, i) => {
     const angle = (i * 30 * Math.PI) / 180;
     const x1 = SCALED_PITCH.x + SCALED_PITCH.w / 2 + Math.cos(angle) * 26;
@@ -161,20 +161,20 @@ export default function StadiumLayout({
     return { x1, y1, x2, y2 };
   });
 
-  // Tia lửa bay vút lên từ dưới lòng chảo cực sâu
+  // Sparks flying up from the very bottom of the deep bowl
   const sparks = Array.from({ length: 8 }).map((_, i) => {
     const a = (i / 8) * Math.PI * 2;
     return { dx: Math.cos(a) * 20, dy: Math.sin(a) * 16 - 60, ra: i };
   });
 
-  // 4 quai xách kép (twisted rope handles) bằng đồng nối từ tang xuống eo trống
-  // Vị trí ở sườn trái và phải (góc góc của tang phình bầu)
+  // 4 double bronze handles (twisted rope handles) linking the chest down to the waist
+  // Positioned on the left and right flanks (the corners of the bulging chest)
   const HANDLE_SPECS = [
-    { x: 102, y: 426, dir: -1 }, // sát sườn trái (hiệu chỉnh theo tang trống mới)
-    { x: 898, y: 426, dir: 1 },  // sát sườn phải (hiệu chỉnh theo tang trống mới)
+    { x: 102, y: 426, dir: -1 }, // hugging the left flank (adjusted for the new chest)
+    { x: 898, y: 426, dir: 1 },  // hugging the right flank (adjusted for the new chest)
   ];
   const handles = HANDLE_SPECS.map((h, hi) => {
-    // Mỗi móc quai gồm 2 sợi xoắn song song
+    // Each handle loop consists of 2 parallel twisted strands
     return {
       id: hi,
       x: h.x,
@@ -194,7 +194,7 @@ export default function StadiumLayout({
       shapeRendering="geometricPrecision"
     >
       <defs>
-        {/* Gradient bóng kim loại đồng cổ cho các dải hông của thân trống */}
+        {/* Antique bronze metallic sheen gradient for the drum body's side bands */}
         <linearGradient id="drumSideGrad" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#0c0806" />
           <stop offset="22%" stopColor="#3d2c1d" />
@@ -203,21 +203,21 @@ export default function StadiumLayout({
           <stop offset="100%" stopColor="#0c0806" />
         </linearGradient>
 
-        {/* Phân vùng sáng tối cho tang phình bầu (chest highlight) */}
+        {/* Light/dark zoning for the bulging chest (chest highlight) */}
         <linearGradient id="chestShade" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#5e462e" />
           <stop offset="50%" stopColor="#8a6a35" />
           <stop offset="100%" stopColor="#5e462e" />
         </linearGradient>
 
-        {/* Gradient của vách lòng giếng sâu (tối dần từ miệng đi lún sâu xuống lòng) */}
+        {/* Gradient of the deep well's walls (darkening from the mouth as it sinks deeper) */}
         <linearGradient id="slopeGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#4a341f" />
           <stop offset="30%" stopColor="#26190d" />
           <stop offset="100%" stopColor="#050302" />
         </linearGradient>
 
-        {/* Lớp phủ shadow tối đen cho lòng giếng chìm sâu */}
+        {/* Pitch-black shadow overlay for the sunken well */}
         <radialGradient id="innerShadowGlow" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="rgba(0,0,0,0)" />
           <stop offset="65%" stopColor="rgba(0,0,0,0.65)" />
@@ -272,19 +272,19 @@ export default function StadiumLayout({
           <stop offset="100%" stopColor="rgba(233,196,106,0)" />
         </radialGradient>
 
-        {/* Gradient kim loại cho quai xách trống đồng */}
+        {/* Metallic gradient for the bronze drum handles */}
         <linearGradient id="handleGrad" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#8a6a35" />
           <stop offset="45%" stopColor="#c9a14d" />
           <stop offset="100%" stopColor="#6b4e31" />
         </linearGradient>
 
-        {/* Clip khán đài bát giác thu nhỏ */}
+        {/* Clip for the shrunken octagonal stands */}
         <clipPath id="octClipR">
           <path d={clipOctPath} />
         </clipPath>
 
-        {/* Clip miệng trống - cắt gọn vách lòng chảo & bậc thang bên trong vành miệng trống */}
+        {/* Drum-mouth clip - trims the bowl walls & steps inside the mouth rim */}
         <clipPath id="mouthInnerClip">
           <ellipse
             cx={DRUM.cx}
@@ -294,7 +294,7 @@ export default function StadiumLayout({
           />
         </clipPath>
 
-        {/* Clip cho từng zone khán đài để vẽ bậc thang cách đều riêng cho từng vùng */}
+        {/* Clip for each stand zone to draw evenly spaced steps per zone */}
         {ZONES.map(({ zone, points }) => {
           const scaledPoints = points
             .split(" ")
@@ -311,7 +311,7 @@ export default function StadiumLayout({
           );
         })}
 
-        {/* Gradients cho Ngọn Lửa bập bùng */}
+        {/* Gradients for the flickering flames */}
         <linearGradient id="fireGrad" x1="0" y1="1" x2="0" y2="0">
           <stop offset="0%" stopColor="#d64541" stopOpacity="0.95" />
           <stop offset="50%" stopColor="#e07b39" stopOpacity="0.85" />
@@ -327,7 +327,7 @@ export default function StadiumLayout({
           <stop offset="100%" stopColor="rgba(194,52,40,0)" />
         </radialGradient>
 
-        {/* Gradients cho Khói cuộn */}
+        {/* Gradients for the swirling smoke */}
         <radialGradient id="smokeGrad" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#a5a29e" stopOpacity="0.82" />
           <stop offset="55%" stopColor="#73706b" stopOpacity="0.58" />
@@ -358,14 +358,14 @@ export default function StadiumLayout({
       </defs>
 
       {/* ============================================================
-          LAYER A: THÂN TRỐNG ĐỒNG 5 TẦNG (miệng → cổ → tang bầu → eo → chân)
+          LAYER A: 5-TIER BRONZE DRUM BODY (mouth → neck → bulging chest → waist → base)
           ============================================================ */}
       {/* ============================================================
-          NHÓM LIÊN KẾT 3D TOÀN BỘ CƠ THỂ TRỐNG (Mouth, Body, Stands, Pitch)
-          Để chung một transform duy nhất ở cấp cha để tránh tuyệt đối việc lệch vị trí
+          3D GROUP LINKING THE WHOLE DRUM (Mouth, Body, Stands, Pitch)
+          Share a single transform at the parent level to completely avoid any misalignment
           ============================================================ */}
       <g style={{ transform: `translateZ(-60px)`, transformOrigin: "50% 40%", transformBox: "view-box" }} className="drum-3d-structure">
-        {/* Vùng click đổi chế độ 2D/3D — phủ lên thân trống, trong suốt */}
+        {/* Click area that toggles 2D/3D mode — covers the drum body, transparent */}
         {onDrumClick && (
           <g
             style={{ pointerEvents: "all", cursor: "pointer" }}
@@ -380,14 +380,14 @@ export default function StadiumLayout({
           </g>
         )}
         <g className="drum-3d-body">
-        {/* Bóng đổ lớn dưới chân trống - chỉ vẽ nửa dưới (bottom half) để tránh bóng loang ngược lên eo */}
+        {/* Large shadow under the drum base - only the bottom half is drawn so the shadow does not bleed back up onto the waist */}
         <path
           d={`M ${DRUM.cx - RINGS[4].rx},${RINGS[4].y + 20} A ${RINGS[4].rx},${RINGS[4].ry - 6} 0 0,1 ${DRUM.cx + RINGS[4].rx},${RINGS[4].y + 20} Z`}
           fill="rgba(0,0,0,0.72)"
           filter="blur(20px)"
         />
 
-        {/* Vành chân đế loe dưới cùng - chỉ vẽ nửa dưới để triệt tiêu tai lòi ở hông */}
+        {/* Bottom flared base rim - only the bottom half is drawn to eliminate protruding bits at the sides */}
         <path
           d={`M ${DRUM.cx - RINGS[4].rx},${RINGS[4].y} A ${RINGS[4].rx},${RINGS[4].ry} 0 0,1 ${DRUM.cx + RINGS[4].rx},${RINGS[4].y} Z`}
           fill="#0e0a07"
@@ -395,7 +395,7 @@ export default function StadiumLayout({
           strokeWidth={3}
         />
 
-        {/* Dựng các dải hông cong tạo hình trống cổ (4 dải nối 5 tầng) */}
+        {/* Build the curved side bands that form the ancient drum shape (4 bands linking 5 tiers) */}
         {drumBands.map((band, i) => {
           const bandFill =
             i === 0
@@ -416,7 +416,7 @@ export default function StadiumLayout({
           );
         })}
 
-        {/* Đường phân cách các tầng & hoa văn vòng quanh thân trống */}
+        {/* Tier dividers & patterns running around the drum body */}
         {RINGS.slice(1).map((_r, i) => {
           const pts = ringPoints[i + 1]
             .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
@@ -433,7 +433,7 @@ export default function StadiumLayout({
           );
         })}
 
-        {/* Hoa văn răng cưa Đông Sơn chạy vòng quanh eo trống (tầng 2-3) */}
+        {/* Dong Son sawtooth pattern running around the drum waist (tiers 2-3) */}
         <g fill="none" stroke="#5c3f25" opacity={0.5}>
           {[0, 1, 2, 3].map((t) => {
             const a = ringPoints[2];
@@ -457,7 +457,7 @@ export default function StadiumLayout({
           })}
         </g>
 
-        {/* 4 quai xách kép (twisted rope handles) */}
+        {/* 4 double handles (twisted rope handles) */}
         {handles.map((h) => {
           const off = h.offsetX;
           return (
@@ -484,10 +484,10 @@ export default function StadiumLayout({
       </g>
 
       {/* ============================================================
-          LAYER C: VÁCH GIẾNG SÂU + KHÁN ĐÀI BẬC THANG (stepped tiers)
+          LAYER C: DEEP WELL WALLS + STEPPED STANDS (stepped tiers)
           ============================================================ */}
       <g className="drum-inner-slope" clipPath="url(#mouthInnerClip)">
-        {/* Dải vách dốc nghiêng nối từ miệng xuống đáy lòng chảo */}
+        {/* Sloped wall band running from the mouth down to the bottom of the bowl */}
         {slopedWallPolygons.map((pts, i) => {
           const wallShades = [
             "rgba(40, 27, 16, 0.97)", // top
@@ -518,7 +518,7 @@ export default function StadiumLayout({
           );
         })}
 
-        {/* Hệ thống bậc thang khán đài đồng tâm giật cấp sâu xuống đáy giếng */}
+        {/* System of concentric stepped stand tiers descending deep to the bottom of the well */}
         {[0, 1, 2, 3, 4].map((tier) => {
           const f = (tier + 1) / 6; // 0.166 → 0.833
           const nextF = (tier + 2) / 6;
@@ -526,12 +526,12 @@ export default function StadiumLayout({
           const ry = innerHoop.ry - (innerHoop.ry - 240) * f;
           const rNext = innerHoop.rx - (innerHoop.rx - 340) * nextF;
           const rnY = innerHoop.ry - (innerHoop.ry - 240) * nextF;
-          // Tâm y tịnh tiến dần từ miệng trống (RINGS[0].y) xuống tâm khán đài (centerY) theo độ sâu
+          // Centre y shifts gradually from the drum mouth (RINGS[0].y) down to the stands centre (centerY) with depth
           const cyTread = RINGS[0].y + (centerY - RINGS[0].y) * f;
           const cyRiser = RINGS[0].y + (centerY - RINGS[0].y) * nextF + 5;
-          // Giảm dần độ sáng theo độ sâu của bậc (ambient occlusion)
+          // Brightness decreases with the tier's depth (ambient occlusion)
           const depthFade = 1 - (tier + 1) * 0.13;
-          // Màu mặt ngồi: càng sâu càng tối gấp nhiều lần
+          // Seating-surface colour: the deeper, the much darker
           const treadColors = [
             "#493322",
             "#3a2819",
@@ -539,10 +539,10 @@ export default function StadiumLayout({
             "#1f140b",
             "#150d07",
           ];
-          // Vành bậc phía dưới (mặt ngồi của bậc) — hơi lệch xuống Y tạo độ dày
+          // Lower tier rim (the tier's seating surface) — offset slightly down in Y to create thickness
           return (
             <g key={`tier-${tier}`}>
-              {/* bóng đổ mà mặt bậc tung lên cho vách bập dưới */}
+              {/* shadow the tier surface casts onto the wall below */}
               <polygon
                 points={[
                   [DRUM.cx - rx, cyRiser],
@@ -555,7 +555,7 @@ export default function StadiumLayout({
                 fill="rgba(0,0,0,0.55)"
                 opacity={0.8 * depthFade}
               />
-              {/* mặt ngồi của bậc thang (sáng hơn một chút ở mép ngoài, chìm tối dần vào trong) */}
+              {/* seating surface of the step (slightly brighter at the outer edge, darkening toward the inside) */}
               <ellipse
                 cx={DRUM.cx}
                 cy={cyTread}
@@ -566,7 +566,7 @@ export default function StadiumLayout({
                 strokeWidth={1.4}
                 opacity={Math.max(0.45, depthFade)}
               />
-              {/* lớp overlay gradient làm mờ dần khuất tối về phía trong lòng */}
+              {/* gradient overlay that gradually fades into darkness toward the inner bowl */}
               <ellipse
                 cx={DRUM.cx}
                 cy={cyTread}
@@ -576,7 +576,7 @@ export default function StadiumLayout({
                 opacity={0.5 * depthFade}
                 pointerEvents="none"
               />
-              {/* Vẽ thêm các hàng ghế ngồi phụ (seating rows) trên mặt bậc thang để tạo hiệu ứng cầu thang khán đài thực tế */}
+              {/* Draw extra seating rows on the step surface to create a realistic stand-staircase effect */}
               {[1, 2].map((rowIdx) => {
                 const rf = rowIdx / 3;
                 const rowRx = rx - (rx - rNext) * rf;
@@ -598,7 +598,7 @@ export default function StadiumLayout({
                   />
                 );
               })}
-              {/* mặt vách đứng dưới bậc (bóng tối) */}
+              {/* vertical wall face below the step (shadow) */}
               <ellipse
                 cx={DRUM.cx}
                 cy={cyRiser}
@@ -615,12 +615,12 @@ export default function StadiumLayout({
       </g>
 
       {/* ============================================================
-          LAYER B (REORDERED): MẶT MIỆNG TRỐNG (Mặt trên, vành tròn vững chãi)
-          Vẽ sau Layer A & Layer C để mặt miệng trống đè lên cả hông trống và lòng chảo vách dốc,
-          triệt tiêu hoàn toàn hiện tượng khuyết miệng hay lòi râu ria.
+          LAYER B (REORDERED): DRUM MOUTH SURFACE (top face, solid round rim)
+          Drawn after Layer A & Layer C so the mouth surface overlaps both the drum sides and the sloped bowl walls,
+          completely eliminating gaps in the mouth or stray protruding bits.
           ============================================================ */}
       <g className="drum-mouth-rim">
-        {/* Mặt vành miệng trống hình ellipse ngoài cùng */}
+        {/* Outermost elliptical drum-mouth rim surface */}
         <ellipse
           cx={DRUM.cx}
           cy={RINGS[0].y}
@@ -631,7 +631,7 @@ export default function StadiumLayout({
           strokeWidth={4}
         />
 
-        {/* Hào quang hoa văn Đông Sơn quanh miệng */}
+        {/* Dong Son pattern halo around the mouth */}
         <ellipse
           cx={DRUM.cx}
           cy={RINGS[0].y}
@@ -655,7 +655,7 @@ export default function StadiumLayout({
           opacity={0.65}
         />
 
-        {/* Mép trong của miệng trống - điểm bắt đầu sụt lòng chảo */}
+        {/* Inner edge of the drum mouth - where the bowl starts to drop away */}
         <ellipse
           cx={DRUM.cx}
           cy={RINGS[0].y}
@@ -669,11 +669,11 @@ export default function StadiumLayout({
       </g>
 
       {/* ============================================================
-          LAYER D: KHÁN ĐÀI BÁT GIÁC - CHÌM SÂU HOẮM GIỮA LÒNG TRỐNG (Z = -80px)
-          Cắt gọn bằng clipPath miệng trống để triệt tiêu việc trượt lún lòi ra ngoài khi nghiêng 3D
+          LAYER D: OCTAGONAL STANDS - SUNK DEEP INSIDE THE DRUM (Z = -80px)
+          Trimmed with the drum-mouth clipPath to eliminate sunken parts sliding out when tilted in 3D
           ============================================================ */}
       <g clipPath="url(#mouthInnerClip)">
-        {/* Nền khán đài bát giác bo tròn lún sâu */}
+        {/* Sunken rounded-octagon stands base */}
         <path
           d={clipOctPath}
           fill="#130c07"
@@ -681,7 +681,7 @@ export default function StadiumLayout({
           strokeWidth={2}
         />
 
-        {/* 10 Zone khán đài chìm */}
+        {/* 10 sunken stand Zones */}
         <g clipPath="url(#octClipR)">
           {ZONES.map(({ zone, points }) => {
             const active = alertZones.has(zone);
@@ -695,19 +695,19 @@ export default function StadiumLayout({
               .join(" ");
 
             const isSelected = zone === selectedZone;
-            // Vẽ khán đài của từng zone có hiệu ứng bậc thang (staircase tiers) bằng cách clip các hình bát giác đồng tâm
+            // Draw each zone's stands with a staircase-tier effect by clipping concentric octagons
             return (
               <g key={zone} className={`${active ? "zone zone--alert" : "zone"} ${isSelected ? "zone--selected" : ""}`}>
-                {/* Nội dung trang trí (fill + bậc thang) — bị clip để khớp viền zone, không nhận sự kiện chuột */}
+                {/* Decorative content (fill + steps) — clipped to match the zone border, does not receive mouse events */}
                 <g clipPath={`url(#clip-zone-${zone})`} pointerEvents="none">
-                  {/* Lớp nền của cả zone */}
+                  {/* Base layer of the whole zone */}
                   <polygon
                     points={scaledPoints}
                     fill={active ? "#341712" : "#1b120c"}
                     stroke="none"
                   />
 
-                  {/* Vẽ 6 bậc khán đài chìm dần từ ngoài vào trong */}
+                  {/* Draw 6 stand tiers sinking progressively from the outside in */}
                   {[0, 1, 2, 3, 4, 5].map((stepIdx) => {
                     const stepRatio = scaleRatio - (scaleRatio - 0.42) * (stepIdx / 6);
                     const pts = OCTAGON_POINTS.map((p) => {
@@ -741,7 +741,7 @@ export default function StadiumLayout({
                   })}
                 </g>
 
-                {/* Hit-box viền ngoài — KHÔNG bị clip, để viền sáng nguyên vẹn khi hover/chọn */}
+                {/* Outer-border hit-box — NOT clipped, so the highlighted border stays intact on hover/selection */}
                 <polygon
                   points={scaledPoints}
                   fill="transparent"
@@ -760,12 +760,12 @@ export default function StadiumLayout({
             );
           })}
 
-          {/* Hoa văn chìm trong lòng chảo */}
+          {/* Sunken pattern inside the bowl */}
           <g opacity={0.16} fill="none" stroke="#e9c46a">
             <ellipse cx={centerX} cy={centerY} rx={250} ry={176} strokeWidth={1} strokeDasharray="3 4" />
             <ellipse cx={centerX} cy={centerY} rx={180} ry={126} strokeWidth={1.2} />
 
-            {/* Đàn chim lạc bay xoay quanh trong lòng giếng */}
+            {/* Flock of Lac birds circling inside the well */}
             {[0, 90, 180, 270].map((deg, i) => {
               const a = (deg * Math.PI) / 180;
               const ox = Math.cos(a) * 145;
@@ -786,21 +786,21 @@ export default function StadiumLayout({
           </g>
         </g>
 
-        {/* Lớp phủ bóng tối lòng giếng sâu - ambient occlusion mạnh ở ria khán đài */}
+        {/* Shadow overlay for the deep well - strong ambient occlusion at the stand edges */}
         <path
           d={clipOctPath}
           fill="url(#innerShadowGlow)"
           pointerEvents="none"
           opacity={0.82}
         />
-        {/* Mặt nạ bóng tối sâu thêm từ ria ngoài khán đài chảy xuống Pitch */}
+        {/* Extra deep shadow mask flowing from the outer stand edge down to the Pitch */}
         <path
           d={clipOctPath}
           fill="url(#deepWellShadow)"
           pointerEvents="none"
           opacity={0.9}
         />
-        {/* Hiệu ứng khán đài dốc đổ sâu về phía Pitch - tối dần gần sân để nhấn chiều sâu lòng chảo */}
+        {/* Stands sloping steeply toward the Pitch - darkening near the field to emphasise the bowl's depth */}
         <path
           d={clipOctPath}
           fill="url(#chasmSlopeShadow)"
@@ -808,7 +808,7 @@ export default function StadiumLayout({
           opacity={0.78}
         />
 
-        {/* Vành trong ôm pitch */}
+        {/* Inner rim hugging the pitch */}
         <polygon
           points={toPts(SCALED_INNER_POINTS)}
           fill="none"
@@ -818,7 +818,7 @@ export default function StadiumLayout({
           opacity={0.8}
         />
 
-        {/* Đường chia các zone */}
+        {/* Zone divider lines */}
         {ZONE_DIVIDERS.map(([a, b], i) => {
           const sa = scalePt(a);
           const sb = scalePt(b);
@@ -836,7 +836,7 @@ export default function StadiumLayout({
           );
         })}
 
-        {/* Nhãn zone chìm nằm sâu lòng giếng */}
+        {/* Sunken zone labels deep inside the well */}
         {ZONES.map(({ zone, cx, cy }) => {
           const active = alertZones.has(zone);
           const sub = ZONE_SUBTITLES[zone];
@@ -876,7 +876,7 @@ export default function StadiumLayout({
       </g>
 
       {/* ============================================================
-          LAYER E: CẢNH BÁO LỬA & KHÓI 3D BỐC CAO VÚT TỪ LÒNG GIẾNG (Z = -50px)
+          LAYER E: 3D FIRE & SMOKE ALERTS RISING HIGH FROM THE WELL (Z = -50px)
           ============================================================ */}
       <g style={{ transform: "translateZ(10px)" }}>
         {ZONES.map(({ zone, cx, cy }) => {
@@ -884,7 +884,7 @@ export default function StadiumLayout({
           const activeAlerts = alerts.filter((a) => a.state !== "resolved");
           if (activeAlerts.length === 0) return null;
 
-          const isFire = activeAlerts.some((a) => a.type === "fire");
+          const isFire = activeAlerts.some((a) => a.type === "fire" || a.type === "flare");
           const isSmoke = activeAlerts.some((a) => a.type === "smoke");
           const isHandling = activeAlerts.some((a) => a.state === "handling");
 
@@ -892,7 +892,7 @@ export default function StadiumLayout({
 
           return (
             <g key={`effects-${zone}`}>
-              {/* Định vị sự cố nằm sâu dưới lòng */}
+              {/* Position the incident deep down inside */}
               <circle
                 cx={sc[0]}
                 cy={sc[1]}
@@ -905,15 +905,15 @@ export default function StadiumLayout({
                 style={{ transform: "translateZ(-15px)" }}
               />
 
-              {/* Ngọn lửa 3D nhiều tầng bập bùng bốc cao vượt miệng giếng */}
+              {/* Multi-layer 3D flickering flames rising above the well mouth */}
               {isFire && (
                 <g className="flame-container" transform={`translate(${sc[0]}, ${sc[1]})`}>
-                  {/* Quầng than hồng (ember glow) dưới đáy */}
+                  {/* Ember glow at the bottom */}
                   <ellipse cx={0} cy={2} rx={22} ry={10} fill="url(#emberGlow)" className="ember-glow" style={{ transform: "translateZ(-4px)" }} />
-                  {/* Quầng nhiệt */}
+                  {/* Heat halo */}
                   <circle cx={0} cy={0} r={30} fill="url(#fireGlow)" style={{ transform: "translateZ(-8px)" }} />
 
-                  {/* Lớp lửa 1 (Đỏ rộng bập bùng bốc cao) */}
+                  {/* Flame layer 1 (wide red, flickering and rising high) */}
                   <g style={{ transform: "translateZ(8px)" }} className="flame-layer flame-layer-1">
                     <path
                       d="M 0,8 C -24,-16 -36,-55 0,-115 C 36,-55 24,-16 0,8 Z"
@@ -921,7 +921,7 @@ export default function StadiumLayout({
                       opacity={0.65}
                     />
                   </g>
-                  {/* Lớp lửa 2 (Cam bốc cao) */}
+                  {/* Flame layer 2 (orange, rising high) */}
                   <g style={{ transform: "translateZ(24px)" }} className="flame-layer flame-layer-2">
                     <path
                       d="M 0,8 C -16,-8 -26,-46 0,-96 C 26,-46 16,-8 0,8 Z"
@@ -929,7 +929,7 @@ export default function StadiumLayout({
                       opacity={0.9}
                     />
                   </g>
-                  {/* Lớp lửa 3 (Vàng rực) */}
+                  {/* Flame layer 3 (bright yellow) */}
                   <g style={{ transform: "translateZ(40px)" }} className="flame-layer flame-layer-3">
                     <path
                       d="M 0,6 C -10,-2 -18,-34 0,-76 C 18,-34 10,-2 0,6 Z"
@@ -937,7 +937,7 @@ export default function StadiumLayout({
                       opacity={0.95}
                     />
                   </g>
-                  {/* Lớp lửa 4 (Nhân trắng rực cháy) */}
+                  {/* Flame layer 4 (blazing white core) */}
                   <g style={{ transform: "translateZ(54px)" }} className="flame-layer flame-layer-4">
                     <path
                       d="M 0,4 C -6,0 -10,-20 0,-48 C 10,-20 6,0 0,4 Z"
@@ -946,7 +946,7 @@ export default function StadiumLayout({
                     />
                   </g>
 
-                  {/* Tia lửa bắn tung toé ra ngoài thành giếng */}
+                  {/* Sparks flying out beyond the well wall */}
                   {sparks.map((s) => (
                     <circle
                       key={`sp-${s.ra}`}
@@ -960,7 +960,7 @@ export default function StadiumLayout({
                 </g>
               )}
 
-              {/* Cột khói 3D cuộn bốc cao cuồn cuộn ra ngoài miệng giếng, nghiêng theo hướng gió */}
+              {/* 3D smoke column billowing high out of the well mouth, leaning with the wind */}
               {isSmoke && (
                 <g className="smoke-container" transform={`translate(${sc[0]}, ${sc[1]})`}>
                   {[
@@ -991,7 +991,7 @@ export default function StadiumLayout({
                 </g>
               )}
 
-              {/* Xe cứu hỏa đỗ chìm trong lòng chảo */}
+              {/* Fire truck parked sunken inside the bowl */}
               <g style={{ transform: `translate3d(${sc[0] + 16}px, ${sc[1] + 12}px, -10px)` }} filter="url(#unitGlowDrop)">
                 <rect
                   x={-7}
@@ -1019,7 +1019,7 @@ export default function StadiumLayout({
       </g>
 
       {/* ============================================================
-          LAYER F: PITCH SÂN CỎ - CHÌM SÂU GIỮA LÒNG CHẢO (Z = -40px)
+          LAYER F: GRASS PITCH - SUNK DEEP IN THE MIDDLE OF THE BOWL (Z = -40px)
           ============================================================ */}
       <g className="glow-pitch">
         <rect
@@ -1033,7 +1033,7 @@ export default function StadiumLayout({
           strokeWidth={2}
           filter="url(#pitchDropShadow)"
         />
-        {/* Ngôi sao mặt trời Đông Sơn 12 cánh giữa sân đấu */}
+        {/* 12-ray Dong Son sun star in the middle of the pitch */}
         <g opacity={0.45}>
           {sunRays.map((r, i) => (
             <line
@@ -1088,7 +1088,7 @@ export default function StadiumLayout({
         </text>
       </g>
 
-      {/* ===== Tooltip hover: hiển thị tên zone khi trỏ chuột vào ===== */}
+      {/* ===== Hover tooltip: shows the zone name when the mouse hovers ===== */}
       {(() => {
         const hoverZoneInfo = hoverZone ? ZONES.find((z) => z.zone === hoverZone) : null;
         const hoverSc = hoverZoneInfo ? scalePt([hoverZoneInfo.cx, hoverZoneInfo.cy]) : null;
@@ -1123,7 +1123,7 @@ export default function StadiumLayout({
         );
       })()}
 
-      {/* ===== Layer G: Camera dots (Nổi lên từ lòng giếng sâu) ===== */}
+      {/* ===== Layer G: Camera dots (floating up from the deep well) ===== */}
       <g style={{ transform: "translateZ(10px)" }}>{children}</g>
     </g>
   </svg>

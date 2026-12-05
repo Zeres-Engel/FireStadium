@@ -2,9 +2,9 @@ import { useParams, useNavigate } from "react-router-dom";
 import { cameraById } from "../data/cameraPositions";
 
 /**
- * Trang chỗ của Màn 3 — Camera Detail / Live View.
- * Ở công ty anh đã demo màn này xong; ở module độc lập này em để placeholder,
- * nhận cameraId từ URL và hiển thị thông tin giả để anh xem luồng điều hướng.
+ * Placeholder for Screen 3 — Camera Detail / Live View.
+ * The company-side demo of this screen is already done; in this standalone module it is a placeholder
+ * that takes cameraId from the URL and shows mock info so the navigation flow can be reviewed.
  */
 export default function CameraDetailPlaceholder() {
   const { id } = useParams<{ id: string }>();

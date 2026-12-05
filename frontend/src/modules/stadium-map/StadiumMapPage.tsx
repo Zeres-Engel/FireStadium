@@ -4,13 +4,14 @@ import type { CameraAlert, CameraState, Zone } from "./types";
 import { CAMERAS, cameraById } from "./data/cameraPositions";
 import { buildInitialCameraStates } from "./mock/mockAlerts";
 import { useAlertSimulator } from "./mock/useAlertSimulator";
+import { useBackendAlerts } from "./mock/useBackendAlerts";
 import StadiumLayout from "./components/StadiumLayout";
 import LeftPanel from "./components/LeftPanel";
 import AlertsPanel from "./components/AlertsPanel";
 import BronzeLogo from "./components/BronzeLogo";
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Box, Grid3X3 } from "lucide-react";
 
-// Góc nghiêng mặc định khi chưa di chuột vào
+// Default tilt angle before the mouse enters
 const DEFAULT_ROT = { x: 55, z: -25 };
 
 export default function StadiumMapPage() {
@@ -20,7 +21,7 @@ export default function StadiumMapPage() {
   );
   const [clock, setClock] = useState(() => new Date());
 
-  // Parallax 3D — theo dõi vị trí chuột trong khung map
+  // 3D parallax — track the mouse position inside the map frame
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [rot, setRot] = useState(DEFAULT_ROT);
   const [resetting, setResetting] = useState(false);
@@ -30,18 +31,19 @@ export default function StadiumMapPage() {
   const [rightOpen, setRightOpen] = useState(true);
   const [zoom, setZoom] = useState(1.0);
 
-  // Chế độ hiển thị: 2D phẳng (click vào thân trống để chuyển) / 3D nghiêng
+  // Display mode: flat 2D (click the drum body to switch) / tilted 3D
   const [is2D, setIs2D] = useState(false);
 
   useAlertSimulator(10000);
+  useBackendAlerts();
 
-  // đồng hồ hiển thị
+  // displayed clock
   useEffect(() => {
     const t = setInterval(() => setClock(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
 
-  // lắng nghe alert giả từ simulator → làm camera tương ứng "sáng lên"
+  // listen for fake alerts from the simulator → make the matching camera "light up"
   useEffect(() => {
     const handler = (e: Event) => {
       const alert = (e as CustomEvent<CameraAlert>).detail;
@@ -63,8 +65,8 @@ export default function StadiumMapPage() {
       const rect = el.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / rect.width - 0.5; // -0.5..0.5
       const ny = (e.clientY - rect.top) / rect.height - 0.5;
-      const nextX = DEFAULT_ROT.x - ny * 20; // 45..65, chuột xuống → nghiêng ra sau
-      const nextZ = DEFAULT_ROT.z + nx * 30; // -40..-10, chuột qua phải → xoay phải
+      const nextX = DEFAULT_ROT.x - ny * 20; // 45..65, mouse down → tilt backward
+      const nextZ = DEFAULT_ROT.z + nx * 30; // -40..-10, mouse right → rotate right
       setResetting(false);
       setRot({ x: nextX, z: nextZ });
     };
@@ -93,7 +95,7 @@ export default function StadiumMapPage() {
     [cameraStates]
   );
 
-  // Gom các alert hoạt động theo từng zone
+  // Group active alerts by zone
   const zoneAlerts = useMemo(() => {
     const map = {} as Record<Zone, CameraAlert[]>;
     for (const s of Object.values(cameraStates)) {
@@ -130,7 +132,7 @@ export default function StadiumMapPage() {
 
   const goToCamera = (id: string) => navigate(`/cameras/${id}`);
 
-  // Khi nhấn vào một Zone trên bản đồ → vào trang xem toàn bộ camera của khu vực đó
+  // When a Zone on the map is clicked → open the page showing all cameras of that area
   const goToZone = (zone: Zone) => navigate(`/zones/${encodeURIComponent(zone)}`);
 
   return (
@@ -162,9 +164,9 @@ export default function StadiumMapPage() {
         </div>
       </header>
 
-      {/* ===== Nội dung 3 Cột (Left Sidebar | Central 3D Map | Right Sidebar) ===== */}
+      {/* ===== 3-column content (Left Sidebar | Central 3D Map | Right Sidebar) ===== */}
       <main className="map-body">
-        {/* Cột bên trái: Thống kê Camera & Alerts */}
+        {/* Left column: Camera & Alerts statistics */}
         <LeftPanel
           totalCams={total}
           onlineCams={total - offline}
@@ -172,10 +174,10 @@ export default function StadiumMapPage() {
           className={leftOpen ? "" : "collapsed"}
         />
 
-        {/* Cột giữa: Bản đồ 3D nghiêng động */}
+        {/* Middle column: dynamically tilting 3D map */}
         <section className="map-canvas">
           <div className="map-canvas__inner" ref={wrapperRef}>
-            {/* Nút đóng/mở sidebar trái */}
+            {/* Toggle button for the left sidebar */}
             <button
               className={`toggle-sidebar-btn toggle-sidebar-btn--left ${leftOpen ? "" : "collapsed"}`}
               onClick={() => setLeftOpen(!leftOpen)}
@@ -184,7 +186,7 @@ export default function StadiumMapPage() {
               {leftOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
             </button>
 
-            {/* Nút đóng/mở sidebar phải */}
+            {/* Toggle button for the right sidebar */}
             <button
               className={`toggle-sidebar-btn toggle-sidebar-btn--right ${rightOpen ? "" : "collapsed"}`}
               onClick={() => setRightOpen(!rightOpen)}
@@ -193,7 +195,7 @@ export default function StadiumMapPage() {
               {rightOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
             </button>
 
-            {/* Bảng điều khiển Zoom */}
+            {/* Zoom control panel */}
             <div className="zoom-controls">
               <button
                 className={`zoom-btn map-mode-btn ${is2D ? "map-mode-btn--active" : ""}`}
@@ -248,7 +250,7 @@ export default function StadiumMapPage() {
           </p>
         </section>
 
-        {/* Cột bên phải: Thống kê sự cố thời gian thực */}
+        {/* Right column: real-time incident statistics */}
         <AlertsPanel
           alerts={alerts}
           onGoToCamera={goToCamera}

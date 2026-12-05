@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { CameraAlert } from "../types";
 import { CAMERAS } from "../data/cameraPositions";
 
-const ALERT_TYPES = ["fire", "smoke"] as const;
+const ALERT_TYPES = ["fire", "smoke", "flare"] as const;
 const SEVERITIES: CameraAlert["severity"][] = [
   "medium",
   "high",
@@ -29,11 +29,11 @@ function makeFakeAlert(): CameraAlert {
 }
 
 /**
- * Giả lập dữ liệu "thời gian thực": định kỳ bắn ra 1 alert giả
- * để chấm camera tương ứng sáng đỏ lên, tạo cảm giác stream/backend đang gửi.
+ * Simulates "real-time" data: periodically fires one fake alert
+ * so the matching camera dot lights up red, giving the impression that a stream/backend is sending.
  *
- * @param intervalMs       khoảng thời gian giữa 2 alert giả (ms)
- * @param onAlert          callback nhận alert mới
+ * @param intervalMs       interval between two fake alerts (ms)
+ * @param onAlert          callback that receives the new alert
  */
 export function useAlertSimulator(intervalMs = 10000) {
   const started = useRef(false);

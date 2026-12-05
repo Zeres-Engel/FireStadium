@@ -3,7 +3,7 @@ import { CAMERAS } from "../data/cameraPositions";
 
 const now = new Date().toISOString();
 
-// Các alert set sẵn hiển thị ngay khi vào trang (2-3 camera đỏ).
+// Preset alerts shown as soon as the page loads (2-3 red cameras).
 export const PRESET_ALERTS: CameraAlert[] = [
   {
     id: "al-preset-001",
@@ -25,7 +25,7 @@ export const PRESET_ALERTS: CameraAlert[] = [
   },
 ];
 
-// Trạng thái ban đầu của 40 camera: online hết, riêng cam bị alert thì đặt alert.
+// Initial state of the 40 cameras: all online, except cameras with a preset alert.
 export function buildInitialCameraStates(): Record<string, CameraState> {
   const states: Record<string, CameraState> = {};
   for (const c of CAMERAS) {

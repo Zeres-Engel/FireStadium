@@ -15,14 +15,14 @@ const SEVERITY_COLOR: Record<string, string> = {
 };
 
 /**
- * Một chấm camera trên bản đồ 3D Trống Đồng.
- * Màu theo trạng thái:
- *  - đồng vàng: online bình thường
- *  - xám: offline
- *  - đỏ/cam: đang có alert (kèm halo nhấp nháy "sáng lên")
- * Kèm:
- *  - đường nối connector dọc (dashed) nối chấm nổi xuống mặt sàn
- *  - ping-ring lan toả khi có alert
+ * A single camera dot on the 3D bronze drum map.
+ * Color by state:
+ *  - golden bronze: online, normal
+ *  - gray: offline
+ *  - red/orange: has an alert (with a blinking "lit up" halo)
+ * Also includes:
+ *  - a vertical dashed connector line from the floating dot down to the floor
+ *  - a ping-ring that spreads out when there is an alert
  */
 export default function CameraDot({ camera, state, layerZ = 0, onClick }: Props) {
   const status = state.status;
@@ -32,7 +32,7 @@ export default function CameraDot({ camera, state, layerZ = 0, onClick }: Props)
   if (status === "offline") dotClass = "cam-dot cam-dot--offline";
   if (alert) dotClass = `cam-dot cam-dot--alert`;
 
-  // camera đang xử lý (handling) → màu cam, không giật mạnh như unhandled
+  // camera being handled → orange, less jarring than unhandled
   const handling = alert?.state === "handling";
   const dotColor = alert
     ? handling
@@ -51,7 +51,7 @@ export default function CameraDot({ camera, state, layerZ = 0, onClick }: Props)
     >
       <title>{`${camera.name} · ${camera.zones.join(", ")}\n${alert ? `${alert.type.toUpperCase()} ${Math.round(alert.confidence * 100)}%` : status}`}</title>
 
-      {/* đường nối dọc xuống sàn */}
+      {/* vertical line down to the floor */}
       <line
         className="cam-connector"
         x1={0}
@@ -64,7 +64,7 @@ export default function CameraDot({ camera, state, layerZ = 0, onClick }: Props)
         opacity={0.5}
       />
 
-      {/* vòng halo nhấp nháy khi có alert */}
+      {/* blinking halo ring when there is an alert */}
       {alert && (
         <circle
           className={handling ? "cam-halo cam-halo--slow" : "cam-halo"}
@@ -75,7 +75,7 @@ export default function CameraDot({ camera, state, layerZ = 0, onClick }: Props)
         />
       )}
 
-      {/* ping-ring lan toả 3D khi alert */}
+      {/* 3D spreading ping-ring on alert */}
       {alert && (
         <circle
           className="ping-ring"
@@ -87,7 +87,7 @@ export default function CameraDot({ camera, state, layerZ = 0, onClick }: Props)
         />
       )}
 
-      {/* chấm chính */}
+      {/* main dot */}
       <circle
         className={dotClass}
         r={7}
@@ -96,12 +96,12 @@ export default function CameraDot({ camera, state, layerZ = 0, onClick }: Props)
         strokeWidth={2}
       />
 
-      {/* ngọn nến bên trong khi alert */}
+      {/* inner flame on alert */}
       {alert && (
         <circle className="cam-core" r={3} fill="#ffffff" opacity={0.9} />
       )}
 
-      {/* nhãn id nổi khi hover */}
+      {/* floating id label on hover */}
       <text
         y={-16}
         textAnchor="middle"

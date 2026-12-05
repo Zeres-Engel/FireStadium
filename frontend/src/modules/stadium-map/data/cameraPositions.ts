@@ -1,11 +1,11 @@
 import type { CameraMeta, Zone } from "../types";
 
 /**
- * Khán đài bát giác:
- * - Viền ngoài = 8 cạnh (chuẩn)
+ * Octagonal stands:
+ * - Outer border = 8 edges (standard)
  * - 10 zone: top3 + right2 + bottom3 + left2
- * - 4 góc cắt chéo tách đôi thành hình thang vuông
- * - Điểm chia được tối ưu để diện tích gần bằng nhau
+ * - 4 diagonal corners, each split in two into right trapezoids
+ * - Split points are optimised so the areas are nearly equal
  */
 
 type Pt = [number, number];
@@ -36,7 +36,7 @@ function shoelace(pts: Pt[]): number {
   return Math.abs(a) / 2;
 }
 
-// ===== Bát giác ngoài (cố định — ý tưởng chuẩn của anh) =====
+// ===== Outer octagon (fixed — the agreed reference design) =====
 const O = {
   topL: [280, 90] as Pt,
   topR: [720, 90] as Pt,
@@ -70,19 +70,19 @@ const I = {
 
 export const INNER_POINTS: Pt[] = [I.tl, I.tr, I.br, I.bl];
 
-/** Tham số chia (0..1) — sẽ được tối ưu diện tích */
+/** Split parameters (0..1) — optimised for area */
 interface SplitParams {
-  // cạnh trên: 0=topL … 1=topR  → 2 điểm chia Zone1|2|3
+  // top edge: 0=topL … 1=topR  → 2 split points Zone1|2|3
   topA: number;
   topB: number;
-  // cạnh dưới: 0=botR … 1=botL  → Zone6|7|8
+  // bottom edge: 0=botR … 1=botL  → Zone6|7|8
   botA: number;
   botB: number;
-  // cạnh phải: 0=ne … 1=se → Zone4|5
+  // right edge: 0=ne … 1=se → Zone4|5
   right: number;
-  // cạnh trái: 0=sw … 1=nw → Zone9|10
+  // left edge: 0=sw … 1=nw → Zone9|10
   left: number;
-  // 4 góc chéo: tỉ lệ tách đôi
+  // 4 diagonal corners: split ratio
   nw: number; // 0=nw … 1=topL
   ne: number; // 0=topR … 1=ne
   se: number; // 0=se … 1=botR
@@ -105,7 +105,7 @@ const DEFAULT_SPLITS: SplitParams = {
 function buildQuads(p: SplitParams): { zone: Zone; quad: Pt[] }[] {
   const top1 = lerp(O.topL, O.topR, p.topA);
   const top2 = lerp(O.topL, O.topR, p.topB);
-  const bot1 = lerp(O.botR, O.botL, p.botA); // từ phải sang trái
+  const bot1 = lerp(O.botR, O.botL, p.botA); // from right to left
   const bot2 = lerp(O.botR, O.botL, p.botB);
   const rightMid = lerp(O.ne, O.se, p.right);
   const leftMid = lerp(O.sw, O.nw, p.left);
@@ -123,7 +123,7 @@ function buildQuads(p: SplitParams): { zone: Zone; quad: Pt[] }[] {
   const swMid = lerp(O.botL, O.sw, p.sw);
 
   return [
-    // Zone 1 — top-left + nửa NW
+    // Zone 1 — top-left + half of NW
     {
       zone: "Zone 1",
       quad: [nwMid, O.topL, top1, iTop1, I.tl],
@@ -133,22 +133,22 @@ function buildQuads(p: SplitParams): { zone: Zone; quad: Pt[] }[] {
       zone: "Zone 2",
       quad: [top1, top2, iTop2, iTop1],
     },
-    // Zone 3 — top-right + nửa NE
+    // Zone 3 — top-right + half of NE
     {
       zone: "Zone 3",
       quad: [top2, O.topR, neMid, I.tr, iTop2],
     },
-    // Zone 4 — right-upper + nửa NE còn lại
+    // Zone 4 — right-upper + remaining half of NE
     {
       zone: "Zone 4",
       quad: [neMid, O.ne, rightMid, iRightMid, I.tr],
     },
-    // Zone 5 — right-lower + nửa SE
+    // Zone 5 — right-lower + half of SE
     {
       zone: "Zone 5",
       quad: [rightMid, O.se, seMid, I.br, iRightMid],
     },
-    // Zone 6 — bottom-right + nửa SE còn lại
+    // Zone 6 — bottom-right + remaining half of SE
     {
       zone: "Zone 6",
       quad: [seMid, O.botR, bot1, iBot1, I.br],
@@ -158,17 +158,17 @@ function buildQuads(p: SplitParams): { zone: Zone; quad: Pt[] }[] {
       zone: "Zone 7",
       quad: [bot1, bot2, iBot2, iBot1],
     },
-    // Zone 8 — bottom-left + nửa SW
+    // Zone 8 — bottom-left + half of SW
     {
       zone: "Zone 8",
       quad: [bot2, O.botL, swMid, I.bl, iBot2],
     },
-    // Zone 9 — left-lower + nửa SW còn lại
+    // Zone 9 — left-lower + remaining half of SW
     {
       zone: "Zone 9",
       quad: [swMid, O.sw, leftMid, iLeftMid, I.bl],
     },
-    // Zone 10 — left-upper + nửa NW còn lại
+    // Zone 10 — left-upper + remaining half of NW
     {
       zone: "Zone 10",
       quad: [leftMid, O.nw, nwMid, I.tl, iLeftMid],
@@ -183,11 +183,11 @@ function zoneAreas(p: SplitParams): number[] {
 function areaScore(p: SplitParams): number {
   const areas = zoneAreas(p);
   const avg = areas.reduce((s, a) => s + a, 0) / areas.length;
-  // tổng bình phương sai lệch so với trung bình → càng nhỏ càng đều
+  // sum of squared deviations from the mean → the smaller, the more even
   return areas.reduce((s, a) => s + (a - avg) ** 2, 0);
 }
 
-/** Tối ưu tham số chia bằng hill-climb đơn giản (giữ topology bát giác). */
+/** Optimise the split parameters with a simple hill-climb (keeps the octagon topology). */
 function optimizeSplits(): SplitParams {
   let best: SplitParams = { ...DEFAULT_SPLITS };
   let bestScore = areaScore(best);
@@ -196,7 +196,7 @@ function optimizeSplits(): SplitParams {
   const clamp = (v: number, lo: number, hi: number) =>
     Math.min(hi, Math.max(lo, v));
 
-  // Nhiều vòng, giảm dần bước
+  // Multiple rounds, with a shrinking step
   for (const step of [0.08, 0.04, 0.02, 0.01, 0.005]) {
     let improved = true;
     while (improved) {
@@ -206,7 +206,7 @@ function optimizeSplits(): SplitParams {
           const next = { ...best };
           let v = next[key] + dir * step;
 
-          // ràng buộc thứ tự chia trên/ dưới
+          // ordering constraint for the top/bottom splits
           if (key === "topA") v = clamp(v, 0.12, next.topB - 0.12);
           else if (key === "topB") v = clamp(v, next.topA + 0.12, 0.88);
           else if (key === "botA") v = clamp(v, 0.12, next.botB - 0.12);
@@ -252,7 +252,7 @@ export const ZONES: ZoneShape[] = RAW_ZONES.map(({ zone, quad }) => {
   };
 });
 
-// Đường chia (từ SPLITS đã tối ưu)
+// Divider lines (from the optimised SPLITS)
 const top1 = lerp(O.topL, O.topR, SPLITS.topA);
 const top2 = lerp(O.topL, O.topR, SPLITS.topB);
 const bot1 = lerp(O.botR, O.botL, SPLITS.botA);
@@ -286,7 +286,7 @@ export const ZONE_DIVIDERS: [Pt, Pt][] = [
 // ===================== 40 CAMERA =====================
 const pad = (n: number) => String(n).padStart(3, "0");
 
-// Thứ tự zone khép kín theo vòng tròn khán đài: top(1,2,3) right(4,5) bottom(6,7,8) left(9,10)
+// Zone order closed around the stands' circle: top(1,2,3) right(4,5) bottom(6,7,8) left(9,10)
 const ZONE_ORDER: Zone[] = [
   "Zone 1",
   "Zone 2",
@@ -314,11 +314,11 @@ ZONES.forEach((z, zi) => {
 
   spots.forEach((raw, oi) => {
     const [rawX, rawY] = lerp(raw, [cx, cy], 0.12);
-    // Scale tọa độ camera nhỏ lại 0.82 hướng về tâm [500, 360] để lọt vào lòng chảo chìm sâu
+    // Scale camera coordinates down by 0.82 toward the centre [500, 360] so they fit inside the deeply sunken bowl
     const x = 500 + (rawX - 500) * 0.82;
     const y = 360 + (rawY - 360) * 0.82;
 
-    // Các camera ngoài cùng (oi 0 hoặc 3) quét thêm 1 zone liền kề để thể hiện multi-zone
+    // The outermost cameras (oi 0 or 3) also scan 1 adjacent zone to demonstrate multi-zone
     const primary = z.zone;
     const adjacent = ZONE_ORDER[(zi + 1) % ZONE_ORDER.length];
     const zones: Zone[] =

@@ -4,7 +4,8 @@ import type { CameraAlert, CameraState, Zone } from "../types";
 import { CAMERAS, ZONES, PITCH } from "../data/cameraPositions";
 import { buildInitialCameraStates } from "../mock/mockAlerts";
 import BronzeLogo from "./BronzeLogo";
-import { ChevronLeft, Flame, Cloud, Grid3X3, Play } from "lucide-react";
+import { ChevronLeft, Flame, Cloud, Sparkles, Grid3X3, Play } from "lucide-react";
+import { alertMeta } from "../alertMeta";
 
 const ZONE_SUBTITLES: Record<string, string> = {
   "Zone 1": "Mặt trời tỏa sáng",
@@ -32,10 +33,10 @@ function parsePts(points: string): [number, number][] {
 }
 
 /**
- * Màn hình khu vực (Zone Detail / Multi-Cam).
- * - Sidebar trái: mini-map trống đồng thu nhỏ + danh sách 10 zone dọc.
- * - Nội dung: strip cảnh báo + lưới camera (mỗi card hiển thị tất cả zone nó quét).
- * Nhấn vào một Zone trên bản đồ hoặc sidebar -> vào trang khu vực tương ứng.
+ * Zone screen (Zone Detail / Multi-Cam).
+ * - Left sidebar: shrunken bronze-drum mini-map + vertical list of the 10 zones.
+ * - Content: alert strip + camera grid (each card shows every zone it scans).
+ * Clicking a Zone on the map or sidebar -> opens the corresponding zone page.
  */
 export default function ZoneDetailPage() {
   const { zoneId } = useParams<{ zoneId: string }>();
@@ -46,13 +47,13 @@ export default function ZoneDetailPage() {
 
   const activeZone: Zone = !isAllZone && ALL_ZONES.includes(current as Zone) ? (current as Zone) : "Zone 1";
 
-  // Camera của khu vực hiện tại (hoặc tất cả khi ở chế độ xem chung)
+  // Cameras of the current zone (or all of them in overview mode)
   const cameras = useMemo(() => {
     if (isAllZone) return CAMERAS;
     return CAMERAS.filter((c) => c.zones.includes(activeZone));
   }, [isAllZone, activeZone]);
 
-  // --- Trạng thái camera theo thời gian thực (lắng nghe alert giả từ simulator) ---
+  // --- Real-time camera state (listens for fake alerts from the simulator) ---
   const [cameraStates, setCameraStates] = useState<Record<string, CameraState>>(
     buildInitialCameraStates
   );
@@ -70,7 +71,7 @@ export default function ZoneDetailPage() {
     return () => window.removeEventListener("bronze-drum:alert", handler);
   }, []);
 
-  // Alert active của zone hiện tại (theo vùng camera quét)
+  // Active alerts of the current zone (by the area the cameras scan)
   const zoneAlerts = useMemo(() => {
     const set = new Set<CameraAlert>();
     for (const active of Object.values(cameraStates)) {
@@ -84,7 +85,7 @@ export default function ZoneDetailPage() {
     return Array.from(set);
   }, [cameraStates, isAllZone, activeZone]);
 
-  // Danh sách tất cả các zone đang có sự cố trên toàn sân (để hiển thị màu đỏ trên mini-map và sidebar)
+  // List of all zones with an incident across the whole stadium (to show red on the mini-map and sidebar)
   const alertZoneSet = useMemo(() => {
     const set = new Set<Zone>();
     for (const active of Object.values(cameraStates)) {
@@ -117,7 +118,7 @@ export default function ZoneDetailPage() {
       </header>
 
       <main className="zone-page">
-        {/* ===== Sidebar trái: mini-map + list zone dọc ===== */}
+        {/* ===== Left sidebar: mini-map + vertical zone list ===== */}
         <aside className="zone-sidebar">
           <div className="zone-minimap">
             <svg viewBox="0 0 1000 720" className="zone-minimap__svg">
@@ -141,7 +142,7 @@ export default function ZoneDetailPage() {
                   </polygon>
                 );
               })}
-              {/* Sân cỏ */}
+              {/* Pitch */}
               <rect
                 x={PITCH.x}
                 y={PITCH.y}
@@ -188,7 +189,7 @@ export default function ZoneDetailPage() {
           </nav>
         </aside>
 
-        {/* ===== Nội dung chính ===== */}
+        {/* ===== Main content ===== */}
         <section className="zone-content">
           <div className="zone-detail__header">
             <div>
@@ -210,7 +211,7 @@ export default function ZoneDetailPage() {
             </div>
           </div>
 
-          {/* Strip cảnh báo sự cố */}
+          {/* Incident alert strip */}
           <div className="alert-strip">
             <span className="alert-strip__title">Thông báo sự cố</span>
             {zoneAlerts.length === 0 ? (
@@ -219,11 +220,10 @@ export default function ZoneDetailPage() {
               <div className="alert-strip__list">
                 {zoneAlerts.map((a) => {
                   const cam = CAMERAS.find((c) => c.id === a.cameraId);
-                  const fire = a.type === "fire";
                   return (
-                    <div key={a.id} className={`alert-strip__item ${fire ? "alert-strip__item--fire" : "alert-strip__item--smoke"}`}>
-                      {fire ? <Flame size={15} /> : <Cloud size={15} />}
-                      <strong>{a.type.toUpperCase()}</strong>
+                    <div key={a.id} className={`alert-strip__item alert-strip__item--${a.type}`}>
+                      {a.type === "fire" ? <Flame size={15} /> : a.type === "flare" ? <Sparkles size={15} /> : <Cloud size={15} />}
+                      <strong>{alertMeta(a.type).label}</strong>
                       <span>{Math.round(a.confidence * 100)}%</span>
                       <span>·</span>
                       <span>{cam?.name}</span>
@@ -243,7 +243,7 @@ export default function ZoneDetailPage() {
             )}
           </div>
 
-          {/* Lưới camera */}
+          {/* Camera grid */}
           <div className="zone-grid">
             {cameras.map((cam) => {
               const st = cameraStates[cam.id] ?? { status: "online" };
@@ -258,9 +258,9 @@ export default function ZoneDetailPage() {
                     <video className="cam-card__video-el" muted loop autoPlay playsInline>
                       <source src="https://www.w3schools.com/html/mov_bbb.mp4" type="video/mp4" />
                     </video>
-                    {(alert?.type === "fire" || alert?.type === "smoke") && (
-                      <span className={`cam-card__alert ${alert.type === "fire" ? "cam-card__alert--fire" : "cam-card__alert--smoke"}`}>
-                        {alert.type === "fire" ? "🔥" : "☁️"} {alert.type.toUpperCase()}{" "}
+                    {alert && (
+                      <span className={`cam-card__alert cam-card__alert--${alert.type}`}>
+                        {alertMeta(alert.type).emoji} {alertMeta(alert.type).label}{" "}
                         {Math.round(alert.confidence * 100)}%
                       </span>
                     )}

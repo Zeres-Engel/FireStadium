@@ -1,5 +1,5 @@
 :root {
-  /* Bronze Drum Stadium theme — tông màu đồng cổ, vàng gold, nâu đất hoàng thổ */
+  /* Bronze Drum Stadium theme — antique bronze, gold yellow, ochre earth brown */
   --bg: #120d09;
   --panel: #1d1610;
   --panel-2: #2b2118;
@@ -379,7 +379,7 @@ button {
   color: var(--red) !important;
 }
 
-/* Biểu đồ cột mini */
+/* Mini bar chart */
 .mini-chart {
   display: flex;
   align-items: flex-end;
@@ -401,7 +401,7 @@ button {
   background: var(--gold);
 }
 
-/* Biểu đồ sóng sparkline */
+/* Sparkline wave chart */
 .mini-line-chart {
   position: relative;
   display: flex;
@@ -707,7 +707,7 @@ button {
   display: none;
 }
 
-/* ===================== Zone Detail Page (flex 2 cột, full width) ===================== */
+/* ===================== Zone Detail Page (2-column flex, full width) ===================== */
 .zone-page {
   display: flex;
   align-items: flex-start;
@@ -903,7 +903,7 @@ button {
   gap: 16px;
 }
 
-/* ===== Strip cảnh báo sự cố dọc đầu vùng nội dung ===== */
+/* ===== Incident alert strip along the top of the content area ===== */
 .alert-strip {
   display: flex;
   align-items: flex-start;
@@ -953,6 +953,11 @@ button {
   border-left-color: #e07b39;
   background: rgba(224, 123, 57, 0.12);
   color: #ffd2ae;
+}
+.alert-strip__item--flare {
+  border-left-color: #c05ad6;
+  background: rgba(192, 90, 214, 0.12);
+  color: #ecc4f5;
 }
 .alert-strip__item strong {
   letter-spacing: 0.5px;
@@ -1032,6 +1037,10 @@ button {
   background: rgba(224, 123, 57, 0.9);
   color: #fff;
 }
+.cam-card__alert--flare {
+  background: rgba(192, 90, 214, 0.9);
+  color: #fff;
+}
 .cam-card__corner {
   position: absolute;
   bottom: 6px;
@@ -1103,7 +1112,7 @@ button {
   transition: transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* Chuyển mượt giữa chế độ 3D và 2D */
+/* Smooth transition between 3D and 2D modes */
 .iso-map-wrapper--2d {
   transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
 }
@@ -1146,7 +1155,7 @@ button {
   transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
   cursor: crosshair;
 }
-/* Hit-box viền ngoài — luôn trong suốt ở giữa, chỉ lộ viền khi hover/chọn */
+/* Outer-border hit-box — always transparent in the middle, border only shown on hover/selection */
 .zone-hit {
   transition: all 0.25s ease;
 }
@@ -1193,13 +1202,13 @@ button {
   }
 }
 
-/* ===================== Ngọn lửa & Khói 3D động ===================== */
+/* ===================== Animated 3D Flames & Smoke ===================== */
 .flame-container, .smoke-container {
   transform-style: preserve-3d;
   pointer-events: none;
 }
 
-/* 4 Lớp lửa bập bùng */
+/* 4 flickering flame layers */
 .flame-layer {
   transform-origin: bottom center;
   transform-box: fill-box;
@@ -1241,7 +1250,7 @@ button {
   }
 }
 
-/* Cột khói cuộn bập bùng bốc lên */
+/* Swirling, flickering smoke column rising up */
 .smoke-puff {
   transform-origin: center bottom;
   transform-box: fill-box;
@@ -1277,7 +1286,7 @@ button {
   }
 }
 
-/* Quầng than hồng nền lửa bập bùng */
+/* Flickering ember glow beneath the flames */
 .ember-glow {
   transform-origin: center;
   transform-box: fill-box;
@@ -1294,7 +1303,7 @@ button {
   }
 }
 
-/* Tia lửa văng bốc lên khi cháy */
+/* Sparks flying up while burning */
 .spark {
   transform-origin: center;
   transform-box: fill-box;

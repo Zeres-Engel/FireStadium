@@ -1,9 +1,9 @@
 /**
- * Logo Trống Đồng Đông Sơn — mặt trời 12 cánh với vòng họa tiết và ngôi sao trung tâm.
- * Vẽ thuần SVG nên sắc nét ở mọi kích thước.
+ * Dong Son bronze drum logo — a 12-ray sun with a decorative ring and a central star.
+ * Drawn in pure SVG, so it stays sharp at any size.
  */
 export default function BronzeLogo({ size = 40 }: { size?: number }) {
-  const c = 32; // tâm
+  const c = 32; // center
   const gold = "#e9c46a";
   const bronze = "#c9a14d";
   const dark = "#6e4f1f";
@@ -57,13 +57,13 @@ export default function BronzeLogo({ size = 40 }: { size?: number }) {
         strokeDasharray="2 2"
         opacity={0.8}
       />
-      {/* 12 tia mặt trời */}
+      {/* 12 sun rays */}
       <g stroke={gold} strokeWidth={1.4} strokeLinecap="round">
         {rays.map((r, i) => (
           <line key={i} x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} />
         ))}
       </g>
-      {/* ngôi sao trung tâm */}
+      {/* central star */}
       <polygon points={star(5, 13, 6.5, -Math.PI / 2)} fill={gold} />
       <polygon
         points={star(5, 13, 6.5, -Math.PI / 2)}

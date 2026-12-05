@@ -12,6 +12,7 @@ export default function LeftPanel({ totalCams, onlineCams, alerts, className = "
   const activeAlertsCount = alerts.filter((a) => a.state !== "resolved").length;
   const criticalCount = alerts.filter((a) => a.severity === "critical").length;
   const smokeCount = alerts.filter((a) => a.type === "smoke").length;
+  const flareCount = alerts.filter((a) => a.type === "flare").length;
 
   return (
     <aside className={`left-panel ${className}`}>
@@ -34,7 +35,7 @@ export default function LeftPanel({ totalCams, onlineCams, alerts, className = "
           </div>
         </div>
 
-        {/* Biểu đồ cột mini (Bar chart) */}
+        {/* Mini bar chart */}
         <div className="mini-chart bar-chart">
           {Array.from({ length: 15 }).map((_, i) => {
             const heights = [30, 45, 60, 50, 40, 55, 75, 90, 80, 65, 70, 85, 90, 75, 60];
@@ -48,7 +49,7 @@ export default function LeftPanel({ totalCams, onlineCams, alerts, className = "
           })}
         </div>
 
-        {/* Biểu đồ sóng (Line chart mượt) */}
+        {/* Wave chart (smooth line chart) */}
         <div className="mini-line-chart">
           <svg viewBox="0 0 100 24" className="sparkline">
             <path
@@ -82,12 +83,12 @@ export default function LeftPanel({ totalCams, onlineCams, alerts, className = "
           <div className="stats-number text-red">
             <span className="stat-val">{activeAlertsCount}</span>
             <span className="stat-desc">
-              - Critical: {criticalCount}, Smoke: {smokeCount}
+              - Critical: {criticalCount}, Smoke: {smokeCount}, Flare: {flareCount}
             </span>
           </div>
         </div>
 
-        {/* Biểu đồ sóng màu đỏ */}
+        {/* Red wave chart */}
         <div className="mini-line-chart">
           <svg viewBox="0 0 100 24" className="sparkline sparkline--red">
             <path

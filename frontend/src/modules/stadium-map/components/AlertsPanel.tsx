@@ -1,5 +1,6 @@
 import type { CameraAlert } from "../types";
 import { cameraById } from "../data/cameraPositions";
+import { alertMeta } from "../alertMeta";
 
 const SEVERITY_BADGE: Record<string, { label: string; cls: string }> = {
   low: { label: "LOW", cls: "sev-badge sev-badge--low" },
@@ -14,7 +15,7 @@ interface Props {
   className?: string;
 }
 
-/** Panel danh sách alert đang hoạt động, neo bên phải màn hình theo style Hologram */
+/** Panel listing active alerts, anchored to the right side of the screen in Hologram style */
 export default function AlertsPanel({ alerts, onGoToCamera, className = "" }: Props) {
   const sorted = [...alerts].sort((a, b) =>
     b.detectedAt.localeCompare(a.detectedAt)
@@ -46,7 +47,7 @@ export default function AlertsPanel({ alerts, onGoToCamera, className = "" }: Pr
               <li key={a.id} className={`alert-item alert-item--${a.severity}`}>
                 <div className="alert-item__top">
                   <span className="alert-item__type">
-                    {a.type === "fire" ? "🔥" : "☁️"} {a.type.toUpperCase()}
+                    {alertMeta(a.type).emoji} {alertMeta(a.type).label}
                   </span>
                   <span className={sev.cls}>{sev.label}</span>
                 </div>

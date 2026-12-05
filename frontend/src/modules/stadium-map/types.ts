@@ -20,7 +20,7 @@ export interface CameraMeta {
 
 export type CameraStatus = "online" | "offline";
 
-export type AlertType = "fire" | "smoke";
+export type AlertType = "fire" | "smoke" | "flare";
 
 export type AlertSeverity = "low" | "medium" | "high" | "critical";
 
