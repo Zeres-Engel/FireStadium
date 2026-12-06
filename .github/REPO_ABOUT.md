@@ -14,7 +14,7 @@ Scaling detection models to multi-camera fleets: dynamic tiling (up to 16 tiles 
 
 ```
 object-detection small-object-detection multi-camera dynamic-tiling sliced-inference deepstream tensorrt cuda kafka minio
-fire-detection smoke-detection computer-vision video-analytics cpp nvidia-l4 d-fine inference-serving object-tracking fire-safety
+fire-detection computer-vision video-analytics cpp nvidia-l4 d-fine inference-serving fp16 tensorrt-fp16 deepstream-sdk
 ```
 
 **Commands**
@@ -24,8 +24,8 @@ gh repo edit Zeres-Engel/FireStadium \
   --description "Scaling detection models to multi-camera fleets: dynamic tiling (up to 16 tiles for 40 MP), CUDA analytics, fire/smoke trackers with HMM, DeepStream + TensorRT, Kafka + MinIO. 40 cameras x 40 MP x 10 FPS on 7 NVIDIA L4. C++, Apache-2.0." \
   --add-topic object-detection --add-topic small-object-detection --add-topic multi-camera --add-topic dynamic-tiling --add-topic sliced-inference \
   --add-topic deepstream --add-topic tensorrt --add-topic cuda --add-topic kafka --add-topic minio \
-  --add-topic fire-detection --add-topic smoke-detection --add-topic computer-vision --add-topic video-analytics --add-topic cpp \
-  --add-topic nvidia-l4 --add-topic d-fine --add-topic inference-serving --add-topic object-tracking --add-topic fire-safety
+  --add-topic fire-detection --add-topic computer-vision --add-topic video-analytics --add-topic cpp \
+  --add-topic nvidia-l4 --add-topic d-fine --add-topic inference-serving --add-topic fp16 --add-topic tensorrt-fp16 --add-topic deepstream-sdk
 gh release create v1.0.0 -t "Trống Đồng Stadium 1.0.0" -F docs/release/v1.0.0.md
 ```
 

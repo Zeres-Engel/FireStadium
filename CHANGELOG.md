@@ -8,6 +8,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 First public release: a serving stack that scales a fire/smoke detection model to a fleet of high-resolution cameras.
 
 ### Added
+- **TensorRT FP16 with DeepStream**: documented conversion chain (HF → ONNX → FP16 engine), engine caching rules and a measured FP32-vs-FP16 parity run on the production pipeline ([docs/model/tensorrt-fp16.md](docs/model/tensorrt-fp16.md)).
 - **Scaling model for multi-camera detection**: capacity expressed as a budget of tile inferences per second per GPU; a camera costs `tiles per frame × fps`.
   One NVIDIA L4 carries 960 tile inferences/s at 70 % utilisation (measured by the project owner), i.e. 6 cameras of 40 MP or 96 Full HD cameras; 40 cameras × 40 MP × 10 fps need 7 cards ([docs/SCALING.md](docs/SCALING.md), [docs/demo/l4-sizing.md](docs/demo/l4-sizing.md)).
 - **Dynamic tiling** (`backend/analytics`): a frame is cut into 1 to 16 overlapping near-square tiles by its resolution (16 for 40 MP), detections merged back across tile borders.

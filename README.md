@@ -20,7 +20,7 @@ Dynamic tiling, GPU-side analytics, a camera scheduler with failover, Kafka as t
 ![nginx](https://img.shields.io/badge/nginx-009639?logo=nginx&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-**[Scaling guide](docs/SCALING.md)** · **[L4 sizing](docs/demo/l4-sizing.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Dynamic tiling](docs/model/dynamic-tiling.md)** · **[Docs](docs/README.md)** · **[Changelog](CHANGELOG.md)**
+**[Scaling guide](docs/SCALING.md)** · **[L4 sizing](docs/demo/l4-sizing.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Dynamic tiling](docs/model/dynamic-tiling.md)** · **[TensorRT FP16](docs/model/tensorrt-fp16.md)** · **[Docs](docs/README.md)** · **[Changelog](CHANGELOG.md)**
 
 <img src="docs/media/detection.gif" alt="Four cameras with the detector's fire and smoke boxes and confidences" width="800">
 
@@ -63,6 +63,7 @@ Details, the formulas and a checklist for a new site: **[docs/SCALING.md](docs/S
 | | |
 |---|---|
 | **Dynamic tiling, up to 16 tiles** | A 40 MP frame squashed to 640×640 keeps 1 % of its pixels. It is cut into overlapping, near-square tiles instead (1 tile for 2 MP, 6 for 8–11 MP, **16 for 40 MP**): objects keep **3.5× the pixels**, detections are merged back across tile borders ([docs/model/dynamic-tiling.md](docs/model/dynamic-tiling.md)). |
+| **DeepStream + TensorRT FP16** | The detector is converted to an **FP16 TensorRT engine** and served through DeepStream 7.1 `nvinfer`. Chain: HF checkpoint → ONNX (ONNX Runtime vs PyTorch checked) → FP16 engine, hash-named so a model swap never reuses a stale engine. FP16 and FP32 engines were compared on the production pipeline: same scores, boxes within 1 px ([docs/model/tensorrt-fp16.md](docs/model/tensorrt-fp16.md)). |
 | **Separate fire and smoke trackers** | Different motion models, gates and timeouts: flames jitter and flicker, smoke drifts upward, fragments and merges. Kalman filter + per-track state ([docs/model/analytics.md](docs/model/analytics.md)). |
 | **HMM evidence accumulation** | A two-state HMM (real vs spurious) integrates 1–2 s of confidence, flicker/drift and growth before alerting, so a floodlight scoring 0.9 on every frame **never** alerts while a flickering, spreading flame does within ~1 s. |
 | **Incident metrics in every alert** | Fire **area** (flame pixels, not the box), **duration**, **growth %/s**, **spread speed** (px/s), HMM confidence; severity escalates when a fire grows or spreads fast. |
@@ -135,7 +136,7 @@ python tests/check-docs-links.py      # documentation links
 |---|---|
 | [docs/](docs/README.md) | [L4 sizing](docs/demo/l4-sizing.md) · [Architecture](docs/ARCHITECTURE.md) · [Setup](docs/deploy/setup-and-run.md) · [API & Kafka protocol](docs/backend/api.md) · [Limitations & roadmap](docs/test/limitations.md) · [Demo & simulation](docs/demo/dashboard-demo.md) |
 | [docs/benchmark/](docs/benchmark/README.md) | [Measured L4 point and charts](docs/benchmark/README.md) · [Fleet sizing: Kafka, MinIO](docs/benchmark/sizing.md) |
-| [docs/model/](docs/model/d-fine.md) | [D-FINE model contract](docs/model/d-fine.md) · [Dynamic tiling](docs/model/dynamic-tiling.md) · [Trackers, HMM, incident metrics](docs/model/analytics.md) |
+| [docs/model/](docs/model/d-fine.md) | [D-FINE model contract](docs/model/d-fine.md) · [Dynamic tiling](docs/model/dynamic-tiling.md) · [TensorRT FP16 with DeepStream](docs/model/tensorrt-fp16.md) · [Trackers, HMM, incident metrics](docs/model/analytics.md) |
 | [docs/config/](docs/config/configuration.md) | every environment variable |
 | [docs/test/](docs/test/testing.md) | the test layers and how to run them |
 | [docs/deploy/](docs/deploy/operations-and-deployment.md) | [operations & deployment](docs/deploy/operations-and-deployment.md) · [troubleshooting](docs/deploy/troubleshooting.md) |

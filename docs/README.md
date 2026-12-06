@@ -6,7 +6,7 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | system architecture: components, data flow, Kafka topics, scheduler, design decisions |
 | [demo/](demo/l4-sizing.md) | **[L4 sizing results](demo/l4-sizing.md)**: 6 cameras of 40 MP per card, 16 tiles per frame, 7 cards for 40 cameras · [the dashboard demo](demo/dashboard-demo.md) |
 | [backend/](backend/api.md) | HTTP/SSE API and the Kafka message protocol |
-| [model/](model/d-fine.md) | [model contract](model/d-fine.md) · [dynamic tiling](model/dynamic-tiling.md) · [trackers, HMM, incident metrics](model/analytics.md) |
+| [model/](model/d-fine.md) | [model contract](model/d-fine.md) · [dynamic tiling](model/dynamic-tiling.md) · [TensorRT FP16](model/tensorrt-fp16.md) · [trackers, HMM, incident metrics](model/analytics.md) |
 | [benchmark/](benchmark/README.md) | the measured L4 operating point, charts, Kafka and MinIO sizing |
 | [config/](config/configuration.md) | every environment variable |
 | [deploy/](deploy/setup-and-run.md) | [setup and run](deploy/setup-and-run.md) · [operations and deployment](deploy/operations-and-deployment.md) · [troubleshooting](deploy/troubleshooting.md) |
