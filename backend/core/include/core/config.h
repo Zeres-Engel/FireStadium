@@ -56,6 +56,7 @@ struct Config {
 
   // Temporal confirmation: only report when >= confirm_hits frames have a detection within confirm_window_ms.
   double min_conf = 0.5;
+  double box_fps = 5;  // per-camera rate of the live-view box stream (fs.boxes); 0 disables it
   int confirm_hits = 3;
   int confirm_window_ms = 3000;
   int cooldown_ms = 10000;

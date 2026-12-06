@@ -12,9 +12,11 @@ find_package(PkgConfig REQUIRED)
 
 # Shared library (util, protocol, Kafka) — backend/common
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../common ${CMAKE_BINARY_DIR}/common)
+# Fire/smoke trackers, HMM accumulation, incident metrics (+ the CUDA pixel-metrics engine when nvcc is available)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../analytics ${CMAKE_BINARY_DIR}/analytics)
 
 # ---- Part independent of GPU/DeepStream: config, alert confirmation, NVML ----
-add_library(core_lib STATIC src/config.cpp src/confirm.cpp src/nvml.cpp src/pgie.cpp)
+add_library(core_lib STATIC src/config.cpp src/nvml.cpp src/pgie.cpp)
 target_include_directories(core_lib PUBLIC include)
 target_link_libraries(core_lib PUBLIC fs_common ${CMAKE_DL_LIBS})
 
@@ -62,6 +64,14 @@ if(EXISTS "${DS_ROOT}/sources/includes/gstnvdsmeta.h")
   target_link_libraries(fs_detect PRIVATE core_lib ${GST_LIBRARIES} ${GSTPB_LIBRARIES} nvdsgst_meta nvds_meta)
   set_target_properties(fs_detect PROPERTIES INSTALL_RPATH "/usr/local/lib;${DS_ROOT}/lib")
   install(TARGETS fs_detect RUNTIME DESTINATION bin)
+  # ---- fs_analyze: per-detection fire/smoke pixel statistics of a recorded clip, computed with the CUDA metrics engine ----
+  if(TARGET fs_analytics_cuda)
+    add_executable(fs_analyze tools/fs_analyze.cpp)
+    target_include_directories(fs_analyze PRIVATE ${GST_INCLUDE_DIRS})
+    target_link_libraries(fs_analyze PRIVATE fs_analytics_cuda fs_common ${GST_LIBRARIES} gstapp-1.0 gstvideo-1.0)
+    set_target_properties(fs_analyze PROPERTIES INSTALL_RPATH "/usr/local/lib;${DS_ROOT}/lib")
+    install(TARGETS fs_analyze RUNTIME DESTINATION bin)
+  endif()
 else()
   message(WARNING "DeepStream SDK not found at ${DS_ROOT}: building only core_lib + core_tests")
 endif()

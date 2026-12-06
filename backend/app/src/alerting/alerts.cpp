@@ -1,4 +1,4 @@
-#include "alerts.h"
+#include "alerting/alerts.h"
 
 #include <chrono>
 
@@ -9,13 +9,28 @@ namespace fs {
 using nlohmann::json;
 
 json alertToJson(const DetectionMsg& d, const std::string& state) {
-  return json{{"id", d.id},
-              {"cameraId", d.camera_id},
-              {"type", d.type},
-              {"severity", d.severity},
-              {"confidence", d.confidence},
-              {"detectedAt", d.detected_at},
-              {"state", state}};
+  json j{{"id", d.id},
+         {"cameraId", d.camera_id},
+         {"type", d.type},
+         {"severity", d.severity},
+         {"confidence", d.confidence},
+         {"detectedAt", d.detected_at},
+         {"state", state},
+         {"workerId", d.worker_id}};
+  if (!d.evidence_key.empty()) {
+    j["evidenceUrl"] = "/api/alerts/" + d.id + "/evidence";  // served by the API from object storage
+    j["evidenceKey"] = d.evidence_key;
+  }
+  j["event"] = d.event;
+  if (d.metrics.valid) {
+    const auto& m = d.metrics;
+    j["metrics"] = {{"trackId", m.track_id},           {"areaFrac", m.area_frac},   {"areaPx", m.area_px},
+                    {"peakAreaFrac", m.peak_area_frac}, {"durationS", m.duration_s}, {"growthPctS", m.growth_pct_s},
+                    {"spreadPxS", m.spread_px_s},       {"posterior", m.posterior},  {"motion", m.motion}};
+  }
+  if (d.has_box) j["box"] = {{"x", d.bx}, {"y", d.by}, {"w", d.bw}, {"h", d.bh}};
+  if (d.kafka_offset >= 0) j["kafka"] = {{"topic", kTopicDetections}, {"partition", d.kafka_partition}, {"offset", d.kafka_offset}};
+  return j;
 }
 
 // ----------------------------------------------------------------------- AlertStore
@@ -61,6 +76,13 @@ std::optional<json> AlertStore::setState(const std::string& id, const std::strin
       return alertToJson(r.d, r.state);
     }
   }
+  return std::nullopt;
+}
+
+std::optional<DetectionMsg> AlertStore::find(const std::string& id) const {
+  std::lock_guard<std::mutex> lk(m_);
+  for (const auto& r : items_)
+    if (r.d.id == id) return r.d;
   return std::nullopt;
 }
 

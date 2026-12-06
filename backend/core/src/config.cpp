@@ -72,6 +72,7 @@ Config Config::fromEnv() {
   for (auto& s : c.flare_labels) s = toLower(s);
 
   c.min_conf = envDouble("MIN_CONF", c.min_conf);
+  c.box_fps = envDouble("BOX_FPS", c.box_fps);
   c.confirm_hits = envInt("CONFIRM_HITS", c.confirm_hits);
   c.confirm_window_ms = envInt("CONFIRM_WINDOW_MS", c.confirm_window_ms);
   c.cooldown_ms = envInt("COOLDOWN_MS", c.cooldown_ms);

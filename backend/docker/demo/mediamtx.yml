@@ -1,0 +1,26 @@
+# Demo RTSP server: serves the 10 camera feeds (cam-001, cam-005, ... cam-037) over RTSP; ids match the backend camera ids.
+# Clips come from backend/docker/demo/make_videos.sh (data/demo/video). Each path starts its own looping ffmpeg publisher.
+logLevel: info
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp, udp]
+hls: no
+webrtc: no
+srt: no
+rtmp: no
+api: no
+
+pathDefaults:
+  runOnInitRestart: yes
+
+paths:
+  cam-001: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-001.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}
+  cam-005: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-005.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}
+  cam-009: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-009.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}
+  cam-013: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-013.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}
+  cam-017: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-017.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}
+  cam-021: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-021.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}
+  cam-025: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-025.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}
+  cam-029: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-029.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}
+  cam-033: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-033.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}
+  cam-037: {runOnInit: "ffmpeg -loglevel error -re -stream_loop -1 -i /video/cam-037.mp4 -c copy -f rtsp -rtsp_transport tcp rtsp://localhost:$RTSP_PORT/$MTX_PATH"}

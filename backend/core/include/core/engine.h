@@ -2,11 +2,23 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
-#include "core/confirm.h"
+#include "fs/confirm.h"
 #include "core/config.h"
 
 namespace fs {
+
+/** Boxes of one processed frame of one camera (normalised 0..1), for the live-view overlay. */
+struct FrameBox {
+  std::string type;  // fire | smoke | flare
+  float conf = 0, x = 0, y = 0, w = 0, h = 0;
+};
+struct FrameBoxes {
+  std::string camera_id;
+  int64_t ts_ms = 0;
+  std::vector<FrameBox> boxes;  // empty = clear the overlay
+};
 
 /**
  * Inference engine on one GPU card. One DeepStream pipeline shared by all cameras:
@@ -21,6 +33,7 @@ namespace fs {
 class Engine {
  public:
   using DetectionHandler = std::function<void(const RawDetection&)>;
+  using BoxHandler = std::function<void(const FrameBoxes&)>;
   virtual ~Engine() = default;
 
   virtual bool start() = 0;  // build the pipeline + run the GMainLoop in its own thread
@@ -37,9 +50,11 @@ class Engine {
   virtual std::string stateInfo() const = 0; // actual pipeline state, e.g. "PLAYING" or "PAUSED->PLAYING"
 
   void onDetection(DetectionHandler h) { handler_ = std::move(h); }
+  void onBoxes(BoxHandler h) { box_handler_ = std::move(h); }  // set before start()
 
  protected:
   DetectionHandler handler_;
+  BoxHandler box_handler_;
 };
 
 std::unique_ptr<Engine> makeDeepStreamEngine(const Config& cfg);

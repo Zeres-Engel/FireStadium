@@ -2,6 +2,7 @@
 # This way editing backend/core/** does not invalidate the app image cache (and vice versa).
 *
 !common
+!analytics
 !app
 # Do not bring local build directories into the context
 **/build

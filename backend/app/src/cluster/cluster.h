@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "fs/protocol.h"
-#include "scheduler.h"
+#include "cluster/scheduler.h"
 
 namespace fs {
 

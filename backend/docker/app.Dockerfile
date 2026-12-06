@@ -37,6 +37,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 WORKDIR /src
 # common/ changes less often than app/, so COPY it first to make use of the cache.
 COPY common common
+COPY analytics analytics
 COPY app app
 
 RUN cmake -S app -B build -G Ninja \
@@ -67,8 +68,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 COPY --from=build /opt/app /opt/app
 
 # Safeguard: a missing shared library fails right at build time, not at run time.
-RUN if ldd /opt/app/bin/fs_api /opt/app/bin/fs_sim_worker /opt/app/bin/fs_e2e | grep -q "not found"; then \
-        ldd /opt/app/bin/fs_api /opt/app/bin/fs_sim_worker /opt/app/bin/fs_e2e | grep "not found"; exit 1; \
+RUN if ldd /opt/app/bin/fs_api /opt/app/bin/fs_sim_worker /opt/app/bin/fs_replay_worker /opt/app/bin/fs_e2e | grep -q "not found"; then \
+        ldd /opt/app/bin/fs_api /opt/app/bin/fs_sim_worker /opt/app/bin/fs_replay_worker /opt/app/bin/fs_e2e | grep "not found"; exit 1; \
     fi
 
 ARG BUILD_REVISION=unknown
@@ -86,6 +87,12 @@ FROM runtime-base AS sim
 LABEL org.opencontainers.image.title="fs-sim-worker" \
       org.opencontainers.image.description="Simulated worker (no GPU) for trying out the control-plane"
 ENTRYPOINT ["/opt/app/bin/fs_sim_worker"]
+
+# ============================================================================ replay
+# Simulated core engine for the demo: replays recorded detections, stores evidence snapshots in MinIO, publishes to Kafka.
+FROM runtime-base AS replay
+LABEL org.opencontainers.image.title="fs-replay-worker"       org.opencontainers.image.description="Simulated core engine: replays recorded detections (demo)"
+ENTRYPOINT ["/opt/app/bin/fs_replay_worker"]
 
 # ============================================================================ e2e
 # End-to-end test of the control plane (fs_e2e): virtual worker + real Kafka + real backend. Not for production use.

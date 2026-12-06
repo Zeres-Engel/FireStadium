@@ -5,7 +5,7 @@
 #include <fstream>
 
 #include "core/config.h"
-#include "core/confirm.h"
+#include "fs/confirm.h"
 #include "core/pgie.h"
 #include "fs/util.h"
 

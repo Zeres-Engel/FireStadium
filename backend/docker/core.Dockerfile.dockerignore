@@ -1,6 +1,7 @@
 # Allowlist: only put into the context what core.Dockerfile actually COPYs.
 *
 !common
+!analytics
 !core
 **/build
 **/*.o

@@ -9,6 +9,7 @@ add_library(fs_common STATIC
   ${CMAKE_CURRENT_LIST_DIR}/src/util.cpp
   ${CMAKE_CURRENT_LIST_DIR}/src/types.cpp
   ${CMAKE_CURRENT_LIST_DIR}/src/protocol.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/src/confirm.cpp
   ${CMAKE_CURRENT_LIST_DIR}/src/kafka.cpp)
 target_include_directories(fs_common PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include ${RDKAFKA_INCLUDE_DIRS})
 target_link_directories(fs_common PUBLIC ${RDKAFKA_LIBRARY_DIRS})

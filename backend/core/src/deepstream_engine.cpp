@@ -30,9 +30,13 @@ class DeepStreamEngine final : public Engine {
  public:
   explicit DeepStreamEngine(const Config& cfg)
       : cfg_(cfg),
-        slots_(static_cast<size_t>(cfg.batch_size)),
-        last_frame_(new std::atomic<int64_t>[cfg.batch_size]) {
-    for (int i = 0; i < cfg.batch_size; ++i) last_frame_[i] = 0;
+        // One slot per camera the card may hold. The slot count is the camera cap, NOT the engine batch size: the muxer
+        // simply forms several batches when more cameras than `batch` deliver frames at the same time.
+        slots_(static_cast<size_t>(cfg.cameras_per_gpu)),
+        last_frame_(new std::atomic<int64_t>[cfg.cameras_per_gpu]),
+        box_last_ms_(static_cast<size_t>(cfg.cameras_per_gpu), 0),
+        box_had_(static_cast<size_t>(cfg.cameras_per_gpu), 0) {
+    for (int i = 0; i < cfg.cameras_per_gpu; ++i) last_frame_[i] = 0;
   }
   ~DeepStreamEngine() override { stop(); }
 
@@ -80,6 +84,9 @@ class DeepStreamEngine final : public Engine {
   std::vector<Slot> slots_;
   std::map<std::string, int> by_cam_;
   std::unique_ptr<std::atomic<int64_t>[]> last_frame_;  // steady ms of the most recent frame per slot
+  // Live-view box throttling, touched only by the nvinfer src-pad probe thread (no lock needed).
+  std::vector<int64_t> box_last_ms_;  // steady ms of the last emitted box message per slot
+  std::vector<char> box_had_;         // the last emitted message had boxes (so an empty one must follow to clear)
 
   GstElement *pipeline_ = nullptr, *mux_ = nullptr, *pgie_ = nullptr;
   GMainLoop* loop_ = nullptr;
@@ -417,12 +424,17 @@ void DeepStreamEngine::handleBatch(NvDsBatchMeta* bm) {
     if (slot >= cams.size()) continue;
     last_frame_[slot] = steady;
     ++frames_;
-    if (cams[slot].empty() || !handler_) continue;
+    if (cams[slot].empty() || (!handler_ && !box_handler_)) continue;
 
     // Merge per frame: take the best detection of each type so one frame counts as only 1 "hit"
     float best_conf[kNumAlertTypes] = {}, best_area[kNumAlertTypes] = {};
     bool seen[kNumAlertTypes] = {};
-    const float frame_area = std::max(1.0f, float(fm->source_frame_width) * float(fm->source_frame_height));
+    const float fw = std::max(1.0f, float(fm->source_frame_width)), fh = std::max(1.0f, float(fm->source_frame_height));
+    const float frame_area = fw * fh;
+    // The live-view stream is throttled to box_fps per camera; the boxes are collected only on frames that will be sent.
+    const bool want_boxes =
+        box_handler_ && cfg_.box_fps > 0 && (steady - box_last_ms_[slot]) >= int64_t(1000.0 / cfg_.box_fps);
+    FrameBoxes fb;
 
     for (NvDsMetaList* lo = fm->obj_meta_list; lo; lo = lo->next) {
       auto* o = static_cast<NvDsObjectMeta*>(lo->data);
@@ -434,7 +446,29 @@ void DeepStreamEngine::handleBatch(NvDsBatchMeta* bm) {
         best_area[k] = (o->rect_params.width * o->rect_params.height) / frame_area;
       }
       seen[k] = true;
+      if (want_boxes) {
+        // rect_params are in the muxer's output resolution (source_frame_* = original); normalise by the muxer size
+        FrameBox b;
+        b.type = kAlertTypes[k];
+        b.conf = o->confidence;
+        const float mw = float(cfg_.mux_width), mh = float(cfg_.mux_height);
+        b.x = std::clamp(o->rect_params.left / mw, 0.0f, 1.0f);
+        b.y = std::clamp(o->rect_params.top / mh, 0.0f, 1.0f);
+        b.w = std::clamp(o->rect_params.width / mw, 0.0f, 1.0f - b.x);
+        b.h = std::clamp(o->rect_params.height / mh, 0.0f, 1.0f - b.y);
+        if (b.w > 0 && b.h > 0) fb.boxes.push_back(std::move(b));
+      }
     }
+    if (want_boxes && (!fb.boxes.empty() || box_had_[slot])) {
+      fb.camera_id = cams[slot];
+      fb.ts_ms = wall;
+      box_had_[slot] = fb.boxes.empty() ? 0 : 1;
+      box_last_ms_[slot] = steady;
+      box_handler_(fb);
+    } else if (want_boxes) {
+      box_last_ms_[slot] = steady;  // nothing to say; still honour the interval
+    }
+    if (!handler_) continue;
     for (int k = 0; k < kNumAlertTypes; ++k) {
       if (!seen[k]) continue;
       RawDetection d;

@@ -33,6 +33,7 @@ class AlertStore {
 
   std::vector<nlohmann::json> list(size_t limit, bool active_only) const;  // newest first
   std::optional<nlohmann::json> setState(const std::string& id, const std::string& state);
+  std::optional<DetectionMsg> find(const std::string& id) const;
 
   uint64_t received() const;
   uint64_t suppressed() const;

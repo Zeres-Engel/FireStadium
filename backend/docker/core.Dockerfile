@@ -47,6 +47,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 WORKDIR /src
 COPY common common
+COPY analytics analytics
 COPY core core
 
 # core/CMakeLists.txt only builds fs_core when it finds the DeepStream SDK; it is always present here -> the
@@ -85,6 +86,8 @@ COPY --from=build /opt/core/bin/fs_core /opt/core/bin/fs_core
 COPY --from=build /opt/core/lib/libnvdsinfer_parsers.so /opt/core/lib/libnvdsinfer_parsers.so
 # fs_detect: golden model test on real images (docker compose --profile test run --rm model-golden)
 COPY --from=build /opt/core/bin/fs_detect /opt/core/bin/fs_detect
+# CUDA metrics engine tools: fs_analyze (fire/smoke pixel statistics of a clip) and fs_cuda_check (self-test + benchmark)
+COPY --from=build /opt/core/bin/fs_analyze /opt/core/bin/fs_cuda_check /opt/core/bin/
 # The exact Kafka libraries used at compile time (needed when DS_RUNTIME_IMAGE differs from DS_IMAGE and does not have them).
 COPY --from=build /usr/local/lib/librdkafka.so.1 /usr/local/lib/librdkafka++.so.1 /usr/local/lib/
 COPY --chown=root:root core/config /opt/core/config
@@ -92,8 +95,8 @@ COPY --chown=root:root core/config /opt/core/config
 # Safeguard 1: a missing shared library fails right at build time.
 # Safeguard 2: there may be only ONE version of librdkafka in the image (except Triton's source copy in /opt).
 RUN ldconfig \
- && if ldd /opt/core/bin/fs_core /opt/core/bin/fs_detect /opt/core/lib/libnvdsinfer_parsers.so | grep -q "not found"; then \
-        ldd /opt/core/bin/fs_core /opt/core/bin/fs_detect /opt/core/lib/libnvdsinfer_parsers.so | grep "not found"; exit 1; \
+ && if ldd /opt/core/bin/fs_core /opt/core/bin/fs_detect /opt/core/bin/fs_analyze /opt/core/bin/fs_cuda_check /opt/core/lib/libnvdsinfer_parsers.so | grep -q "not found"; then \
+        ldd /opt/core/bin/fs_core /opt/core/bin/fs_detect /opt/core/bin/fs_analyze /opt/core/bin/fs_cuda_check /opt/core/lib/libnvdsinfer_parsers.so | grep "not found"; exit 1; \
     fi \
  && n=$(find / -xdev \( -name 'librdkafka.so.1' -o -name 'librdkafka++.so.1' \) \
           -not -path '/proc/*' -not -path '/opt/tritonserver/*' | wc -l) \

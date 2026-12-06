@@ -4,10 +4,15 @@
 
 #include <atomic>
 #include <csignal>
+#include <set>
+#include <sstream>
 #include <thread>
 
-#include "alerts.h"
-#include "cluster.h"
+#include "alerting/alerts.h"
+#include "cluster/cluster.h"
+#include "telemetry/kafkalog.h"
+#include "http/routes.h"
+#include "storage/s3.h"
 #include "fs/kafka.h"
 #include "fs/protocol.h"
 #include "fs/util.h"
@@ -33,8 +38,6 @@ std::vector<std::string> cameraIds(int total) {
   }
   return ids;
 }
-
-void addCors(httplib::Response& res) { res.set_header("Access-Control-Allow-Origin", "*"); }
 
 }  // namespace
 
@@ -64,14 +67,33 @@ int main(int argc, char** argv) {
   Cluster cluster(cameraIds(total), per_gpu, envMs("WORKER_TIMEOUT", 15), envMs("REBALANCE_DEBOUNCE", 2));
   AlertStore alerts(envMs("ALERT_COOLDOWN", 30));
   Hub hub(static_cast<size_t>(envInt("MAX_SSE_CLIENTS", 64)));
+  // live-view boxes: separate hub (high rate, no history); payload = "<camera_id>	<json>" so clients can filter cheaply
+  Hub box_hub(static_cast<size_t>(envInt("MAX_SSE_CLIENTS", 64)), /*max_queue=*/400);
 
+  KafkaLog klog;                          // what the dashboard's Kafka view shows
+  S3Client s3(s3ConfigFromEnv());         // evidence snapshots live in object storage (MinIO), read through this API
+  if (!s3.valid()) LOGW("S3_ACCESS_KEY/S3_SECRET_KEY not set: alert evidence cannot be served");
+  std::thread bucket_thr([&] {
+    for (int i = 0; i < 120 && !g_stop && s3.valid(); ++i) {
+      std::string err;
+      if (s3.ensureBucket(&err)) {
+        LOGI("object storage ready: bucket '%s' at %s:%d", s3.config().bucket.c_str(), s3.config().host.c_str(), s3.config().port);
+        return;
+      }
+      if (i % 10 == 0) LOGW("object storage not ready yet: %s", err.c_str());
+      std::this_thread::sleep_for(std::chrono::seconds(2));
+    }
+  });
   KafkaProducer producer(brokers, "fs-api");
   if (!producer.valid()) return 2;
   LOGI("fs_api: %d cameras, cap %d/card, minimum %d cards (recommended %d for N+1), kafka=%s", total,
        per_gpu, min_workers, recommended, brokers.c_str());
 
   auto sendAssign = [&](const std::string& worker) {
-    producer.produce(kTopicAssignments, worker, makeAssignJson(worker, cluster.assignmentOf(worker)));
+    const std::string body = makeAssignJson(worker, cluster.assignmentOf(worker));
+    producer.produce(kTopicAssignments, worker, body);
+    klog.record({nowMs(), "produce", kTopicAssignments, 0, -1, worker, body.size(),
+                 "assign " + std::to_string(cluster.assignmentOf(worker).size()) + " cameras -> " + worker});
   };
 
   // ---------- consumer: detection (at-least-once, commit after processing) ----------
@@ -92,8 +114,30 @@ int main(int argc, char** argv) {
         producer.produce(kTopicDlq, m.key, m.value);  // poison message: do not block the main flow
         return;
       }
-      std::string json_out;
-      if (alerts.ingest(*d, steadyMs(), &json_out)) hub.publish(json_out);
+      d->kafka_partition = m.partition;
+      d->kafka_offset = m.offset;
+      const bool accepted = alerts.ingest(*d, steadyMs(), nullptr);
+      klog.record({nowMs(), "consume", m.topic, m.partition, m.offset, m.key, m.value.size(),
+                   d->type + " " + d->severity + " " + std::to_string(int(d->confidence * 100)) + "% " + d->camera_id +
+                       (d->metrics.valid ? " area " + std::to_string(int(d->metrics.area_frac * 1000) / 10.0).substr(0, 4) + "% " + (d->metrics.growth_pct_s >= 0 ? "+" : "") + std::to_string(int(d->metrics.growth_pct_s)) + "%/s" : std::string()) +
+                       (d->evidence_key.empty() ? "" : " +evidence") + (accepted ? "" : " (suppressed: cooldown)")});
+      if (accepted) hub.publish(alertToJson(*d, "unhandled").dump());
+    });
+  });
+
+  // ---------- consumer: live-view boxes (relay only; nothing is stored, offsets are not committed) ----------
+  std::thread box_thr([&] {
+    KafkaConsumer c(ConsumerOptions{.brokers = brokers,
+                                    .group_id = "fs-api-boxes",
+                                    .client_id = "fs-api-boxes",
+                                    .topics = {kTopicBoxes},
+                                    .offset_reset = "latest",
+                                    .commit = false,
+                                    .assign_topic = ""});
+    c.run(g_stop, [&](const KafkaMessage& m) {
+      if (!m.has_value) return;
+      if (!parseBoxes(m.value)) return;  // malformed: drop silently (high rate, only the next message matters)
+      box_hub.publish(m.key + "\t" + m.value);
     });
   });
 
@@ -110,6 +154,9 @@ int main(int argc, char** argv) {
       if (!m.has_value) return;
       auto hb = parseHeartbeat(m.value);
       if (!hb) return;
+      klog.record({nowMs(), "consume", m.topic, m.partition, m.offset, m.key, m.value.size(),
+                   "heartbeat: " + std::to_string(hb->cameras) + " cameras, gpu " +
+                       (hb->gpu_util < 0 ? std::string("n/a") : std::to_string(int(hb->gpu_util * 100)) + "%")});
       auto r = cluster.heartbeat(*hb, steadyMs());
       if (r.resend) sendAssign(hb->worker_id);
     });
@@ -137,119 +184,13 @@ int main(int argc, char** argv) {
   const size_t threads = static_cast<size_t>(envInt("HTTP_THREADS", 96));  // each SSE client holds 1 thread
   svr.new_task_queue = [threads] { return new httplib::ThreadPool(threads); };
 
-  svr.Get("/api/health", [&](const httplib::Request&, httplib::Response& res) {
-    addCors(res);
-    res.set_content(json{{"ok", producer.valid()}}.dump(), "application/json");
-  });
-
-  svr.Get("/api/status", [&](const httplib::Request&, httplib::Response& res) {
-    addCors(res);
-    auto s = cluster.status();
-    json j = {{"cameras_total", s.cameras_total},
-              {"cameras_assigned", s.cameras_assigned},
-              {"cameras_unassigned", s.cameras_unassigned},
-              {"workers", s.workers},
-              {"workers_min", min_workers},
-              {"workers_recommended_n1", recommended},
-              {"capacity_cameras", s.capacity_cameras},
-              {"capacity_deficit", s.capacity_deficit},
-              {"tolerates_one_worker_loss", s.tolerates_one_worker_loss},
-              {"per_gpu_cap", s.per_gpu_cap},
-              {"alerts_received", alerts.received()},
-              {"alerts_suppressed", alerts.suppressed()},
-              {"rebalances", s.rebalances},
-              {"sse_clients", hub.clients()},
-              {"kafka_produce_failed", producer.failed()},
-              {"kafka_queue_full", producer.queueFull()}};
-    res.set_content(j.dump(), "application/json");
-  });
-
-  svr.Get("/api/workers", [&](const httplib::Request&, httplib::Response& res) {
-    addCors(res);
-    json arr = json::array();
-    for (auto& w : cluster.workers(steadyMs()))
-      arr.push_back({{"worker_id", w.worker_id},
-                     {"cameras", w.cameras},
-                     {"gpu_util", w.gpu_util},
-                     {"cameras_offline", w.cameras_offline},
-                     {"last_seen_s", static_cast<double>(static_cast<int>(w.last_seen_s * 10)) / 10}});
-    res.set_content(arr.dump(), "application/json");
-  });
-
-  svr.Get("/api/cameras", [&](const httplib::Request&, httplib::Response& res) {
-    addCors(res);
-    json arr = json::array();
-    for (auto& [cam, worker] : cluster.cameraOwners())
-      arr.push_back({{"id", cam}, {"worker", worker.empty() ? json(nullptr) : json(worker)}});
-    res.set_content(arr.dump(), "application/json");
-  });
-
-  svr.Get("/api/alerts", [&](const httplib::Request& req, httplib::Response& res) {
-    addCors(res);
-    size_t limit = 100;
-    if (req.has_param("limit")) {
-      try {
-        limit = std::min<size_t>(5000, std::stoul(req.get_param_value("limit")));
-      } catch (...) {
-      }
-    }
-    bool active = req.get_param_value("active_only") == "true";
-    res.set_content(json(alerts.list(limit, active)).dump(), "application/json");
-  });
-
-  svr.Post(R"(/api/alerts/([^/]+)/state)", [&](const httplib::Request& req, httplib::Response& res) {
-    addCors(res);
-    std::string state = req.get_param_value("state");
-    if (state != "unhandled" && state != "handling" && state != "resolved") {
-      res.status = 400;
-      res.set_content(R"({"detail":"invalid state"})", "application/json");
-      return;
-    }
-    auto j = alerts.setState(req.matches[1], state);
-    if (!j) {
-      res.status = 404;
-      res.set_content(R"({"detail":"alert not found"})", "application/json");
-      return;
-    }
-    res.set_content(j->dump(), "application/json");
-  });
-
-  svr.Get("/api/stream", [&](const httplib::Request&, httplib::Response& res) {
-    auto sub = hub.subscribe();
-    if (!sub) {
-      res.status = 503;
-      res.set_content(R"({"detail":"too many SSE clients"})", "application/json");
-      return;
-    }
-    addCors(res);
-    res.set_header("Cache-Control", "no-cache");
-    res.set_header("X-Accel-Buffering", "no");
-    res.set_chunked_content_provider(
-        "text/event-stream",
-        [sub](size_t, httplib::DataSink& sink) {
-          std::string payload, chunk;
-          if (sub->wait(&payload, 15000)) {
-            chunk = "event: alert\ndata: " + payload + "\n\n";
-          } else {
-            bool closed;
-            {
-              std::lock_guard<std::mutex> lk(sub->m);
-              closed = sub->closed;
-            }
-            if (closed) {
-              sink.done();
-              return true;
-            }
-            chunk = ": keepalive\n\n";
-          }
-          return sink.write(chunk.data(), chunk.size());  // false when the client has disconnected
-        },
-        [sub, &hub](bool) { hub.unsubscribe(sub); });
-  });
+  ApiContext ctx{cluster, alerts, hub, box_hub, klog, s3, producer, brokers, min_workers, recommended};
+  registerRoutes(svr, ctx);
 
   std::thread stopper([&] {
     while (!g_stop) std::this_thread::sleep_for(std::chrono::milliseconds(200));
     hub.closeAll();
+    box_hub.closeAll();
     svr.stop();
   });
 
@@ -259,7 +200,9 @@ int main(int argc, char** argv) {
   g_stop = true;
   stopper.join();
   reaper.join();
+  bucket_thr.join();
   alert_thr.join();
+  box_thr.join();
   health_thr.join();
   return 0;
 }

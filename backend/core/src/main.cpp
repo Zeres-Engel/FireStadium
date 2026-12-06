@@ -9,7 +9,7 @@
 #include <thread>
 
 #include "core/config.h"
-#include "core/confirm.h"
+#include "fs/confirm.h"
 #include "core/engine.h"
 #include "core/nvml.h"
 #include "core/pgie.h"
@@ -136,6 +136,14 @@ int main(int argc, char** argv) {
       // key = camera_id: all alerts of one camera go to the same partition => order preserved
       producer.produce(kTopicDetections, a->camera_id, makeDetectionJson(*a, cfg.worker_id));
     }
+  });
+  // Live-view boxes: high rate, loss-tolerant (a dropped message is replaced by the next one 200 ms later)
+  engine->onBoxes([&](const FrameBoxes& f) {
+    BoxesMsg m;
+    m.camera_id = f.camera_id;
+    m.ts_ms = f.ts_ms;
+    for (const auto& b : f.boxes) m.boxes.push_back(BoxItem{b.type, b.conf, b.x, b.y, b.w, b.h});
+    producer.produce(kTopicBoxes, f.camera_id, makeBoxesJson(m));
   });
   if (!engine->start()) {
     LOGE("engine failed to start");

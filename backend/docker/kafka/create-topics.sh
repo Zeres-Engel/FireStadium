@@ -22,6 +22,8 @@ REPLICATION="${REPLICATION:-1}"
 MIN_ISR="${MIN_ISR:-1}"
 DETECTION_PARTITIONS="${DETECTION_PARTITIONS:-12}"
 HEARTBEAT_PARTITIONS="${HEARTBEAT_PARTITIONS:-3}"
+BOX_PARTITIONS="${BOX_PARTITIONS:-6}"
+BOX_RETENTION_MS="${BOX_RETENTION_MS:-60000}"
 DETECTION_RETENTION_MS="${DETECTION_RETENTION_MS:-604800000}"
 HEARTBEAT_RETENTION_MS="${HEARTBEAT_RETENTION_MS:-300000}"
 WAIT_RETRIES="${WAIT_RETRIES:-60}"
@@ -83,6 +85,9 @@ ensure_topic fs.detections.dlq 1 \
 ensure_topic fs.heartbeats "$HEARTBEAT_PARTITIONS" \
   "retention.ms=$HEARTBEAT_RETENTION_MS" "min.insync.replicas=$MIN_ISR"
 
+# fs.boxes: live-view bounding boxes, ~5 msgs/s/camera, only the latest matters => short retention.
+ensure_topic fs.boxes "$BOX_PARTITIONS"   "retention.ms=$BOX_RETENTION_MS" "segment.ms=60000" "min.insync.replicas=$MIN_ISR"
+
 # fs.assignments: MUST be 1 partition (workers read partition 0 from the beginning) and compacted.
 #  - small segment.ms: the active segment is only compacted after it is closed, so close it often.
 #  - delete.retention.ms: how long to keep tombstones (dead workers) before removing them for good.
@@ -94,7 +99,7 @@ ensure_topic fs.assignments 1 \
 log "topic list:"
 "$K/kafka-topics.sh" --bootstrap-server "$BOOTSTRAP" --list | sed 's/^/  /'
 
-for t in fs.detections fs.detections.dlq fs.heartbeats fs.assignments; do
+for t in fs.detections fs.detections.dlq fs.heartbeats fs.boxes fs.assignments; do
   "$K/kafka-topics.sh" --bootstrap-server "$BOOTSTRAP" --describe --topic "$t" >/dev/null \
     || { log "ERROR: missing topic $t"; exit 1; }
 done
