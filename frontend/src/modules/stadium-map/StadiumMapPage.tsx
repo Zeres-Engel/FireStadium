@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import type { CameraAlert, CameraState, Zone } from "./types";
-import { CAMERAS, cameraById } from "./data/cameraPositions";
-import { buildInitialCameraStates } from "./mock/mockAlerts";
-import { useAlertSimulator } from "./mock/useAlertSimulator";
-import { useBackendAlerts } from "./mock/useBackendAlerts";
+import type { CameraAlert, Zone } from "./types";
+import { cameraById } from "./data/cameraPositions";
+import { LIVE_CAMERAS } from "./data/liveCameras";
+import { useAlerts } from "./store/alertStore";
+import { useKafka } from "./store/kafkaStore";
 import StadiumLayout from "./components/StadiumLayout";
 import LeftPanel from "./components/LeftPanel";
 import AlertsPanel from "./components/AlertsPanel";
-import BronzeLogo from "./components/BronzeLogo";
+import TopBar from "./components/TopBar";
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Box, Grid3X3 } from "lucide-react";
 
 // Default tilt angle before the mouse enters
@@ -16,9 +16,9 @@ const DEFAULT_ROT = { x: 55, z: -25 };
 
 export default function StadiumMapPage() {
   const navigate = useNavigate();
-  const [cameraStates, setCameraStates] = useState<Record<string, CameraState>>(
-    buildInitialCameraStates
-  );
+  // Alerts come from the backend (Kafka -> API -> SSE) through the shared store; nothing is simulated in the browser
+  const { cameraStates, active: alerts } = useAlerts();
+  const { kafka } = useKafka(2000, 1);
   const [clock, setClock] = useState(() => new Date());
 
   // 3D parallax — track the mouse position inside the map frame
@@ -34,26 +34,10 @@ export default function StadiumMapPage() {
   // Display mode: flat 2D (click the drum body to switch) / tilted 3D
   const [is2D, setIs2D] = useState(false);
 
-  useAlertSimulator(10000);
-  useBackendAlerts();
-
   // displayed clock
   useEffect(() => {
     const t = setInterval(() => setClock(new Date()), 1000);
     return () => clearInterval(t);
-  }, []);
-
-  // listen for fake alerts from the simulator → make the matching camera "light up"
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const alert = (e as CustomEvent<CameraAlert>).detail;
-      setCameraStates((prev) => ({
-        ...prev,
-        [alert.cameraId]: { status: "online", alert },
-      }));
-    };
-    window.addEventListener("bronze-drum:alert", handler);
-    return () => window.removeEventListener("bronze-drum:alert", handler);
   }, []);
 
   useEffect(() => {
@@ -90,11 +74,6 @@ export default function StadiumMapPage() {
       : `rotateX(${rot.x.toFixed(1)}deg) rotateZ(${rot.z.toFixed(1)}deg) scale(${zoom.toFixed(2)})`,
   };
 
-  const alerts = useMemo(
-    () => Object.values(cameraStates).flatMap((s) => (s.alert ? [s.alert] : [])),
-    [cameraStates]
-  );
-
   // Group active alerts by zone
   const zoneAlerts = useMemo(() => {
     const map = {} as Record<Zone, CameraAlert[]>;
@@ -126,8 +105,8 @@ export default function StadiumMapPage() {
     return set;
   }, [cameraStates]);
 
-  const total = CAMERAS.length;
-  const offline = CAMERAS.filter((c) => cameraStates[c.id]?.status === "offline")
+  const total = LIVE_CAMERAS.length;
+  const offline = LIVE_CAMERAS.filter((c) => cameraStates[c.id]?.status === "offline")
     .length;
 
   const goToCamera = (id: string) => navigate(`/cameras/${id}`);
@@ -138,31 +117,19 @@ export default function StadiumMapPage() {
   return (
     <div className="page-map">
       {/* ===== Header ===== */}
-      <header className="topbar">
-        <div className="topbar__left">
-          <div className="brand">
-            <BronzeLogo size={40} />
-            <span className="brand__name">TRỐNG ĐỒNG STADIUM</span>
-          </div>
-          <span className="topbar__divider" />
-          <h1 className="topbar__title">Stadium Dashboard</h1>
+      <TopBar title="Stadium Dashboard">
+        <div className="status-pill status-pill--live">
+          <span className="status-pill__dot" />
+          LIVE
         </div>
-
-        <div className="topbar__right">
-          <div className="topbar__gap" />
-          <div className="status-pill status-pill--live">
-            <span className="status-pill__dot" />
-            LIVE
-          </div>
-          <span className="topbar__clock">
-            {clock.toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-              second: "2-digit",
-            })}
-          </span>
-        </div>
-      </header>
+        <span className="topbar__clock">
+          {clock.toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          })}
+        </span>
+      </TopBar>
 
       {/* ===== 3-column content (Left Sidebar | Central 3D Map | Right Sidebar) ===== */}
       <main className="map-body">
@@ -171,6 +138,7 @@ export default function StadiumMapPage() {
           totalCams={total}
           onlineCams={total - offline}
           alerts={alerts}
+          kafka={kafka}
           className={leftOpen ? "" : "collapsed"}
         />
 
@@ -200,7 +168,7 @@ export default function StadiumMapPage() {
               <button
                 className={`zoom-btn map-mode-btn ${is2D ? "map-mode-btn--active" : ""}`}
                 onClick={() => setIs2D((v) => !v)}
-                title={is2D ? "Chuyển về chế độ 3D" : "Chuyển về chế độ 2D"}
+                title={is2D ? "Switch to 3D mode" : "Switch to 2D mode"}
               >
                 {is2D ? <Grid3X3 size={16} /> : <Box size={16} />}
               </button>

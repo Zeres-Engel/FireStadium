@@ -25,10 +25,10 @@ server {
   # CSP matches exactly what the frontend loads:
   #   - Google Fonts (index.html): styles from fonts.googleapis.com, font files from fonts.gstatic.com
   #   - style="..." from React/SVG: needs 'unsafe-inline' for style-src (inline is NOT allowed for scripts)
-  #   - w3schools.com demo video on the camera page (placeholder) -> remove from media-src once there is a real stream
+  #   - demo clips are served from this origin (/demo/video/, bind mount) -> media-src 'self' is enough
   #   - API/SSE on the same origin (/api/) -> connect-src 'self'
   # To try it without blocking: set CSP_HEADER_NAME=Content-Security-Policy-Report-Only
-  add_header ${CSP_HEADER_NAME} "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: https://www.w3schools.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+  add_header ${CSP_HEADER_NAME} "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
   # ---- Healthcheck for Docker/orchestrator (not logged) ----
   location = /healthz {

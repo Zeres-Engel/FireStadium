@@ -49,13 +49,13 @@ const ZONE_SUBTITLES: Record<Zone, string> = {
   "Zone 1": "",
   "Zone 2": "",
   "Zone 3": "",
-  "Zone 4": "Mặt trời tỏa sáng",
-  "Zone 5": "Vòng chim Lạc",
-  "Zone 6": "Hoa văn hình học",
-  "Zone 7": "Mặt trời tỏa sáng",
+  "Zone 4": "Radiant Sun",
+  "Zone 5": "Lạc Bird Ring",
+  "Zone 6": "Geometric Pattern",
+  "Zone 7": "Radiant Sun",
   "Zone 8": "",
-  "Zone 9": "Vòng chim Lạc",
-  "Zone 10": "Mặt trời tỏa sáng",
+  "Zone 9": "Lạc Bird Ring",
+  "Zone 10": "Radiant Sun",
 };
 
 export default function StadiumLayout({
@@ -376,7 +376,7 @@ export default function StadiumLayout({
               d={`M ${DRUM.cx - RINGS[0].rx - 10},${RINGS[0].y} A ${RINGS[0].rx + 10},${RINGS[0].ry + 10} 0 0,1 ${DRUM.cx + RINGS[0].rx + 10},${RINGS[0].y} L ${DRUM.cx + RINGS[4].rx},${RINGS[4].y + RINGS[4].ry} A ${RINGS[4].rx},${RINGS[4].ry} 0 0,1 ${DRUM.cx - RINGS[4].rx},${RINGS[4].y + RINGS[4].ry} Z`}
               fill="rgba(0,0,0,0)"
             />
-            <title>{is2D ? "Click để quay lại chế độ 3D" : "Click để xoay trống về mặt 2D"}</title>
+            <title>{is2D ? "Click to return to 3D mode" : "Click to flatten the drum to 2D view"}</title>
           </g>
         )}
         <g className="drum-3d-body">
@@ -1117,7 +1117,7 @@ export default function StadiumLayout({
               </text>
             </g>
             <text y={10} textAnchor="middle" fill="#e9c46a" fontSize={8.5}>
-              ◈ Nhấn để xem camera
+              ◈ Click to view cameras
             </text>
           </g>
         );

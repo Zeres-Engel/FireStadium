@@ -35,7 +35,7 @@ export default function BronzeLogo({ size = 40 }: { size?: number }) {
       height={size}
       viewBox="0 0 64 64"
       className="brand__logo"
-      aria-label="Bronze Drum Stadium logo"
+      aria-label="Trống Đồng Stadium logo"
     >
       <circle cx={c} cy={c} r={30} fill={dark} opacity={0.9} />
       <circle

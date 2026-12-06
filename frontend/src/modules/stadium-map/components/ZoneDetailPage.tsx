@@ -1,23 +1,26 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import type { CameraAlert, CameraState, Zone } from "../types";
-import { CAMERAS, ZONES, PITCH } from "../data/cameraPositions";
-import { buildInitialCameraStates } from "../mock/mockAlerts";
-import BronzeLogo from "./BronzeLogo";
-import { ChevronLeft, Flame, Cloud, Sparkles, Grid3X3, Play } from "lucide-react";
+import type { CameraAlert, Zone } from "../types";
+import { ZONES, PITCH } from "../data/cameraPositions";
+import { LIVE_CAMERAS } from "../data/liveCameras";
+import { useAlerts } from "../store/alertStore";
+import { EvidenceThumb, useEvidence } from "./EvidenceModal";
+import { Flame, Cloud, Sparkles, Grid3X3, Play } from "lucide-react";
 import { alertMeta } from "../alertMeta";
+import TopBar from "./TopBar";
+import CameraTile from "./CameraTile";
 
 const ZONE_SUBTITLES: Record<string, string> = {
-  "Zone 1": "Mặt trời tỏa sáng",
-  "Zone 2": "Vòng chim Lạc",
-  "Zone 3": "Hoa văn hình học",
-  "Zone 4": "Mặt trời tỏa sáng",
-  "Zone 5": "Vòng chim Lạc",
-  "Zone 6": "Hoa văn hình học",
-  "Zone 7": "Mặt trời tỏa sáng",
-  "Zone 8": "Vòng chim Lạc",
-  "Zone 9": "Hoa văn hình học",
-  "Zone 10": "Mặt trời tỏa sáng",
+  "Zone 1": "Radiant Sun",
+  "Zone 2": "Lạc Bird Ring",
+  "Zone 3": "Geometric Pattern",
+  "Zone 4": "Radiant Sun",
+  "Zone 5": "Lạc Bird Ring",
+  "Zone 6": "Geometric Pattern",
+  "Zone 7": "Radiant Sun",
+  "Zone 8": "Lạc Bird Ring",
+  "Zone 9": "Geometric Pattern",
+  "Zone 10": "Radiant Sun",
 };
 
 const ALL_ZONES: Zone[] = ZONES.map((z) => z.zone);
@@ -49,34 +52,21 @@ export default function ZoneDetailPage() {
 
   // Cameras of the current zone (or all of them in overview mode)
   const cameras = useMemo(() => {
-    if (isAllZone) return CAMERAS;
-    return CAMERAS.filter((c) => c.zones.includes(activeZone));
+    if (isAllZone) return LIVE_CAMERAS;
+    return LIVE_CAMERAS.filter((c) => c.zones.includes(activeZone));
   }, [isAllZone, activeZone]);
 
-  // --- Real-time camera state (listens for fake alerts from the simulator) ---
-  const [cameraStates, setCameraStates] = useState<Record<string, CameraState>>(
-    buildInitialCameraStates
-  );
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const alert = (e as CustomEvent<CameraAlert>).detail;
-      if (!alert?.cameraId) return;
-      setCameraStates((prev) => ({
-        ...prev,
-        [alert.cameraId]: { status: "online", alert },
-      }));
-    };
-    window.addEventListener("bronze-drum:alert", handler);
-    return () => window.removeEventListener("bronze-drum:alert", handler);
-  }, []);
+  // Alerts come from the backend (Kafka -> API -> SSE) through the shared store
+  const { cameraStates } = useAlerts();
+  const { open, modal } = useEvidence();
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
 
   // Active alerts of the current zone (by the area the cameras scan)
   const zoneAlerts = useMemo(() => {
     const set = new Set<CameraAlert>();
     for (const active of Object.values(cameraStates)) {
       if (active.alert && active.alert.state !== "resolved") {
-        const cam = CAMERAS.find((c) => c.id === active.alert!.cameraId);
+        const cam = LIVE_CAMERAS.find((c) => c.id === active.alert!.cameraId);
         if (cam && (isAllZone || cam.zones.includes(activeZone))) {
           set.add(active.alert);
         }
@@ -90,7 +80,7 @@ export default function ZoneDetailPage() {
     const set = new Set<Zone>();
     for (const active of Object.values(cameraStates)) {
       if (active.alert && active.alert.state !== "resolved") {
-        const cam = CAMERAS.find((c) => c.id === active.alert!.cameraId);
+        const cam = LIVE_CAMERAS.find((c) => c.id === active.alert!.cameraId);
         if (cam) {
           cam.zones.forEach((z) => set.add(z));
         }
@@ -101,21 +91,7 @@ export default function ZoneDetailPage() {
 
   return (
     <div className="page-detail">
-      <header className="topbar">
-        <div className="topbar__left">
-          <button className="back-btn" onClick={() => navigate(-1)}>
-            <ChevronLeft size={16} /> Back
-          </button>
-          <div className="brand">
-            <BronzeLogo size={34} />
-            <span className="brand__name">TRỐNG ĐỒNG STADIUM</span>
-          </div>
-          <span className="topbar__divider" />
-          <h1 className="topbar__title">
-            {isAllZone ? "Tổng quan Toàn Sân" : `${activeZone}`}
-          </h1>
-        </div>
-      </header>
+      <TopBar back title={isAllZone ? "Whole Stadium Overview" : `${activeZone}`} />
 
       <main className="zone-page">
         {/* ===== Left sidebar: mini-map + vertical zone list ===== */}
@@ -138,7 +114,7 @@ export default function ZoneDetailPage() {
                     onClick={() => navigate(`/zones/${encodeURIComponent(z.zone)}`)}
                     style={{ cursor: "pointer" }}
                   >
-                    <title>{z.zone}{isAlert ? " — ĐANG CÓ SỰ CỐ" : ""}</title>
+                    <title>{z.zone}{isAlert ? " — INCIDENT IN PROGRESS" : ""}</title>
                   </polygon>
                 );
               })}
@@ -156,7 +132,7 @@ export default function ZoneDetailPage() {
               />
             </svg>
             <span className="zone-minimap__label">
-              {isAllZone ? "Toàn sân" : activeZone}
+              {isAllZone ? "Whole stadium" : activeZone}
             </span>
           </div>
 
@@ -167,12 +143,12 @@ export default function ZoneDetailPage() {
             >
               <Grid3X3 size={16} />
               <span className="zone-nav-item__name">All Cameras</span>
-              <span className="zone-nav-item__count">{CAMERAS.length}</span>
+              <span className="zone-nav-item__count">{LIVE_CAMERAS.length}</span>
             </button>
             {ALL_ZONES.map((z) => {
               const isActive = !isAllZone && z === activeZone;
               const isAlert = alertZoneSet.has(z);
-              const count = CAMERAS.filter((c) => c.zones.includes(z)).length;
+              const count = LIVE_CAMERAS.filter((c) => c.zones.includes(z)).length;
               return (
                 <button
                   key={z}
@@ -195,10 +171,10 @@ export default function ZoneDetailPage() {
             <div>
               <h2 className="zone-detail__title">
                 {isAllZone ? (
-                  <>Tổng quan Toàn Sân</>
+                  <>Whole Stadium Overview</>
                 ) : (
                   <>
-                    Khu vực: <em>{activeZone}</em>
+                    Zone: <em>{activeZone}</em>
                     {ZONE_SUBTITLES[activeZone] && (
                       <small> · {ZONE_SUBTITLES[activeZone]}</small>
                     )}
@@ -206,20 +182,27 @@ export default function ZoneDetailPage() {
                 )}
               </h2>
               <p className="zone-detail__sub">
-                {cameras.length} camera đang quan sát khu vực này — click để mở live view
+                {cameras.length} {cameras.length === 1 ? "camera" : "cameras"} · click a camera to open the player with its detection timeline
               </p>
             </div>
           </div>
 
+          <div className="zone-summary">
+            <span className="zone-summary__chip"><strong>{cameras.length}</strong>{cameras.length === 1 ? "camera" : "cameras"}</span>
+            <span className={`zone-summary__chip ${zoneAlerts.length ? "zone-summary__chip--alert" : ""}`}>
+              <strong>{zoneAlerts.length}</strong>active {zoneAlerts.length === 1 ? "incident" : "incidents"}
+            </span>
+          </div>
+
           {/* Incident alert strip */}
           <div className="alert-strip">
-            <span className="alert-strip__title">Thông báo sự cố</span>
+            <span className="alert-strip__title">Incident alerts</span>
             {zoneAlerts.length === 0 ? (
-              <span className="alert-strip__empty">Không có sự cố đang diễn ra.</span>
+              <span className="alert-strip__empty">No incidents in progress.</span>
             ) : (
               <div className="alert-strip__list">
-                {zoneAlerts.map((a) => {
-                  const cam = CAMERAS.find((c) => c.id === a.cameraId);
+                {(showAllAlerts ? zoneAlerts : zoneAlerts.slice(0, 3)).map((a) => {
+                  const cam = LIVE_CAMERAS.find((c) => c.id === a.cameraId);
                   return (
                     <div key={a.id} className={`alert-strip__item alert-strip__item--${a.type}`}>
                       {a.type === "fire" ? <Flame size={15} /> : a.type === "flare" ? <Sparkles size={15} /> : <Cloud size={15} />}
@@ -228,17 +211,25 @@ export default function ZoneDetailPage() {
                       <span>·</span>
                       <span>{cam?.name}</span>
                       <span className="alert-strip__zone">({cam?.zones.join(", ")})</span>
-                      <span className="alert-strip__state">{a.state === "handling" ? "Đang xử lý" : "Chưa xử lý"}</span>
+                      <button className="alert-strip__thumb" onClick={() => open(a)} title="Open evidence">
+                        <EvidenceThumb alert={a} />
+                      </button>
+                      <span className="alert-strip__state">{a.state === "handling" ? "Handling" : "Unhandled"}</span>
                       <button
                         className="alert-strip__open"
                         onClick={() => navigate(`/cameras/${a.cameraId}`)}
-                        title="Mở live view"
+                        title="Open live view"
                       >
-                        <Play size={13} /> Xem
+                        <Play size={13} /> View
                       </button>
                     </div>
                   );
                 })}
+                {zoneAlerts.length > 3 && (
+                  <button className="alert-strip__more" onClick={() => setShowAllAlerts((v) => !v)}>
+                    {showAllAlerts ? "Show fewer" : `Show all ${zoneAlerts.length} incidents`}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -255,13 +246,10 @@ export default function ZoneDetailPage() {
                   onClick={() => navigate(`/cameras/${cam.id}`)}
                 >
                   <div className="cam-card__video">
-                    <video className="cam-card__video-el" muted loop autoPlay playsInline>
-                      <source src="https://www.w3schools.com/html/mov_bbb.mp4" type="video/mp4" />
-                    </video>
+                    <CameraTile cameraId={cam.id} />
                     {alert && (
-                      <span className={`cam-card__alert cam-card__alert--${alert.type}`}>
-                        {alertMeta(alert.type).emoji} {alertMeta(alert.type).label}{" "}
-                        {Math.round(alert.confidence * 100)}%
+                      <span className={`cam-card__incident cam-card__incident--${alert.type}`}>
+                        ⚠ INCIDENT · {alertMeta(alert.type).label}
                       </span>
                     )}
                     <span className="cam-card__corner">{cam.id}</span>
@@ -285,6 +273,7 @@ export default function ZoneDetailPage() {
           </div>
         </section>
       </main>
+      {modal}
     </div>
   );
 }
