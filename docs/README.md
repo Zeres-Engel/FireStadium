@@ -2,6 +2,7 @@
 
 | Folder / file | What is in it |
 |---|---|
+| [SCALING.md](SCALING.md) | **scaling a detection model to many cameras**: the tile budget, per-camera cost, scheduler, Kafka, a checklist for a new site |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | system architecture: components, data flow, Kafka topics, scheduler, design decisions |
 | [demo/](demo/l4-sizing.md) | **[L4 sizing results](demo/l4-sizing.md)**: 6 cameras of 40 MP per card, 16 tiles per frame, 7 cards for 40 cameras · [the dashboard demo](demo/dashboard-demo.md) |
 | [backend/](backend/api.md) | HTTP/SSE API and the Kafka message protocol |
@@ -10,14 +11,15 @@
 | [config/](config/configuration.md) | every environment variable |
 | [deploy/](deploy/setup-and-run.md) | [setup and run](deploy/setup-and-run.md) · [operations and deployment](deploy/operations-and-deployment.md) · [troubleshooting](deploy/troubleshooting.md) |
 | [test/](test/testing.md) | [the test layers](test/testing.md) · [limitations and remaining work](test/limitations.md) |
-| `media/` | the README GIFs |
+| [release/](release/v1.0.0.md) | release notes |
+| `media/` | the README banner and GIFs |
 
 ## Reading order
 
 | You are... | Start with |
 |---|---|
 | New to the system | [Root README](../README.md) → [ARCHITECTURE.md](ARCHITECTURE.md) → [setup and run](deploy/setup-and-run.md) |
-| Interested in sizing | [L4 sizing](demo/l4-sizing.md) → [benchmarks](benchmark/README.md) → [dynamic tiling](model/dynamic-tiling.md) |
+| Interested in scaling | [SCALING.md](SCALING.md) → [L4 sizing](demo/l4-sizing.md) → [benchmarks](benchmark/README.md) → [dynamic tiling](model/dynamic-tiling.md) |
 | A backend developer | [ARCHITECTURE.md](ARCHITECTURE.md) → [API and Kafka protocol](backend/api.md) → [testing](test/testing.md) |
 | Working on the detection logic | [model contract](model/d-fine.md) → [dynamic tiling](model/dynamic-tiling.md) → [trackers and HMM](model/analytics.md) |
 | Deploying / operating | [operations](deploy/operations-and-deployment.md) → [troubleshooting](deploy/troubleshooting.md) → [configuration](config/configuration.md) |

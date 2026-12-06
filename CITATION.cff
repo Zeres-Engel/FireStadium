@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Trống Đồng Stadium: scaling fire and smoke detection to multi-camera fleets"
+type: software
+version: 1.0.0
+date-released: 2026-12-06
+license: Apache-2.0
+repository-code: "https://github.com/Zeres-Engel/FireStadium"
+authors:
+  - family-names: "Nguyễn"
+    given-names: "Phước Thành"
+    alias: "Zeres-Engel"
+keywords:
+  - object detection
+  - multi-camera
+  - dynamic tiling
+  - DeepStream
+  - TensorRT
+  - CUDA
+  - Kafka
+  - MinIO
+  - fire detection
+abstract: >-
+  A serving stack that scales a detection model to a fleet of high-resolution cameras: dynamic tiling, GPU-side pixel analytics,
+  separate fire and smoke trackers with HMM evidence accumulation, a camera scheduler with failover, Kafka as the only bus and
+  MinIO for evidence. Sized at 40 cameras x 40 MP x 10 FPS on 7 NVIDIA L4 cards.

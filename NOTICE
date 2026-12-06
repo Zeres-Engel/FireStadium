@@ -1,0 +1,50 @@
+Trống Đồng Stadium
+Copyright 2026 Nguyễn Phước Thành (GitHub: Zeres-Engel)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It builds on, links to, or runs the third-party software and data listed below. Each keeps its own licence; nothing here
+changes it. Only the software marked "bundled" is compiled into or copied next to this project's own binaries; the rest is
+pulled at build or run time (container base images, package managers, model hubs) and is not redistributed in this repository.
+
+Models and data
+  D-FINE (Peterande/D-FINE) and the checkpoint ustc-community/dfine-nano-coco ... Apache-2.0
+  COCO 2017 dataset (the original weights were trained on it) ................... CC BY 4.0; images are Flickr, per-image licences apply
+  kenantabak/yolo26s-wildfire-smoke-early-detection-tr (tests only) ............. CC BY 4.0
+  Test smoke photographs (tests only) ........................................... Wikimedia Commons, public domain
+  Test COCO images (tests only) ................................................. Flickr, CC BY 2.0
+
+NVIDIA software (not redistributed; used through the DeepStream container image and the NVIDIA container runtime)
+  DeepStream SDK 7.1 ............................................................ NVIDIA DeepStream SDK licence
+  TensorRT 10.3 ................................................................. NVIDIA TensorRT licence
+  CUDA Toolkit 12.6 (nvcc, cudart) .............................................. NVIDIA CUDA EULA
+  NVIDIA drivers and container runtime .......................................... NVIDIA licences
+
+Backend (C++)
+  librdkafka ..................................................................... BSD-2-Clause
+  nlohmann/json .................................................................. MIT
+  cpp-httplib .................................................................... MIT
+  GStreamer ...................................................................... LGPL-2.1-or-later (linked dynamically)
+  The SHA-256, HMAC-SHA-256 and AWS Signature V4 code is written for this project (tested against FIPS 180-4, RFC 4231 and the AWS documentation example).
+
+Services run as separate containers
+  Apache Kafka (KRaft) ........................................................... Apache-2.0
+  MinIO .......................................................................... AGPL-3.0. Run unmodified as its own service and built from the
+                                                                                    upstream source tag; it is not linked into any project binary.
+                                                                                    If you modify MinIO itself, AGPL-3.0 obliges you to publish those changes.
+  nginx / nginx-unprivileged ..................................................... BSD-2-Clause
+  MediaMTX (demo RTSP source) .................................................... MIT
+  FFmpeg inside the MediaMTX image (demo footage handling) ....................... LGPL-2.1+ / GPL-2.0+, depending on the build used by the image
+
+Frontend
+  React, React DOM, React Router ................................................. MIT
+  Vite, TypeScript ............................................................... MIT / Apache-2.0
+  lucide-react ................................................................... ISC
+
+Model export tool (Python, runs once, offline)
+  PyTorch ........................................................................ BSD-3-Clause
+  Hugging Face Transformers ...................................................... Apache-2.0
+  ONNX, ONNX Runtime ............................................................. Apache-2.0 / MIT
+
+Names, logos and trademarks of the companies and projects above belong to their owners. This project is not affiliated with or endorsed by NVIDIA,
+the MinIO project, the Apache Software Foundation or any other party named here.

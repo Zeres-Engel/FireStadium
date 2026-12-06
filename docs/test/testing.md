@@ -86,8 +86,13 @@ The reference images are sha256-pinned in `tests/fixtures.lock` and downloaded i
 
 | Broken variant | Simulated bug | Observed result |
 |---|---|---|
-| `net-scale-factor=1.0` | forgot to divide by 255 | caught |
-| `maintain-aspect-ratio=1` + `symmetric-padding=1` | wrong letterbox for D-FINE | caught |
+| `net-scale-factor=1.0` | forgot to divide by 255 | caught (5 of 14 assertions fail) |
+| `net-scale-factor` × 4 | inputs 4× too large | caught (5 of 14) |
+| `net-scale-factor` ÷ 4 | inputs 4× too small | caught (1 of 14) |
+
+"Caught" means the suite ran **and an assertion failed**; a setup error (bad path, pipeline crash) does not count. **Not caught** by this three-image suite (measured, so they are listed rather than hidden):
+inputs 2× too large, BGR instead of RGB, ImageNet mean subtraction, and letterbox instead of squash. The last one is not even a bug: nvinfer maps the boxes back itself, so it is a valid pipeline.
+D-FINE tolerates moderate normalisation errors on these images, so catching the subtle ones needs tighter score thresholds and more images ([limitations.md](limitations.md)).
 
 A golden suite that never fails is worthless; this step proves it can "bite". The engine is unchanged (preprocessing lives outside the engine), so it is very fast.
 

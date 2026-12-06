@@ -1,9 +1,14 @@
 <div align="center">
 
-# 🔥 Trống Đồng Stadium
+<img src="docs/media/banner.svg" alt="Trống Đồng Stadium: scaling detection models to multi-camera fleets" width="1000">
 
-**A serving stack for real-time fire & smoke detection on high-resolution cameras: 40 cameras × 40 MP × 10 FPS on 7 NVIDIA L4, from NVDEC and CUDA on the GPU, through Kafka, to an alert on a bronze-drum map.**
+**Scaling a detection model to multi-camera fleets: 40 cameras × 40 MP × 10 FPS on 7 NVIDIA L4.**<br>
+Dynamic tiling, GPU-side analytics, a camera scheduler with failover, Kafka as the only bus and MinIO for evidence: from NVDEC pixels to an alert on a bronze-drum map.
 
+[![Release](https://img.shields.io/github/v/release/Zeres-Engel/FireStadium?color=e9c46a&label=release&logo=github)](https://github.com/Zeres-Engel/FireStadium/releases)
+[![License](https://img.shields.io/github/license/Zeres-Engel/FireStadium?color=2b6cb0)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/Zeres-Engel/FireStadium?color=2f855a)](https://github.com/Zeres-Engel/FireStadium/commits/main)
+[![Stars](https://img.shields.io/github/stars/Zeres-Engel/FireStadium?style=flat&color=dd6b20)](https://github.com/Zeres-Engel/FireStadium/stargazers)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
 ![CUDA](https://img.shields.io/badge/CUDA-12.6-76B900?logo=nvidia&logoColor=white)
 ![DeepStream](https://img.shields.io/badge/DeepStream-7.1-76B900?logo=nvidia&logoColor=white)
@@ -14,6 +19,8 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![nginx](https://img.shields.io/badge/nginx-009639?logo=nginx&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
+**[Scaling guide](docs/SCALING.md)** · **[L4 sizing](docs/demo/l4-sizing.md)** · **[Architecture](docs/ARCHITECTURE.md)** · **[Dynamic tiling](docs/model/dynamic-tiling.md)** · **[Docs](docs/README.md)** · **[Changelog](CHANGELOG.md)**
 
 <img src="docs/media/detection.gif" alt="Four cameras with the detector's fire and smoke boxes and confidences" width="800">
 
@@ -35,6 +42,21 @@ object storage for evidence, and a dashboard designed for the person who has to 
 > **What is real and what is not.** The dashboard demo replays **recorded feeds** through a simulated core engine; everything downstream of it (analytics code, Kafka, scheduler, MinIO, API, dashboard) is real.
 > The L4 sizing is one operating point measured by the project owner; it has not been run with real RTSP cameras from this repository.
 > See [docs/demo/dashboard-demo.md](docs/demo/dashboard-demo.md) and [docs/benchmark/](docs/benchmark/README.md).
+
+## Scaling detection to many cameras
+
+One detector pass is cheap. A fleet multiplies it: **cameras × frames per second × tiles per frame**. This project is built around keeping that product serviceable:
+
+| Question | Answer in this system |
+|---|---|
+| What is the unit of work? | A **tile inference**. A camera costs `tiles per frame × fps`; one L4 carries **960 per second** at 70 % GPU utilisation (measured by the project owner). |
+| How does a 40 MP camera keep small flames visible? | **Dynamic tiling**: 1 tile for Full HD, up to **16** for 40 MP, near-square, overlapping, merged back across borders. |
+| How many cameras per card? | 2 MP: **96** · 8–12 MP: 16 · 20 MP: 8 · 33–40 MP: **6**. Forty 40 MP cameras need **7 cards**. |
+| Who decides which card runs which camera? | A sticky scheduler with a hard per-card cap, liveness over Kafka and a compacted assignment topic; a lost card's cameras move to the survivors. |
+| What crosses the network? | Only events (a few hundred bytes per alert). Video never goes through Kafka; evidence goes to MinIO. |
+| How do false alarms not scale with the fleet? | Per-track **HMM evidence accumulation** with separate fire and smoke trackers instead of ever-higher thresholds. |
+
+Details, the formulas and a checklist for a new site: **[docs/SCALING.md](docs/SCALING.md)**.
 
 ## Engineering highlights
 
@@ -130,7 +152,7 @@ backend/
   docker/      Dockerfiles: app, core, kafka, minio, model-fetch, model-export · demo/ run configs (replay.env, demo.env, mediamtx.yml)
 frontend/      React + Vite + nginx
 scripts/       sizing.py (sizing from the measured L4 point) · sizing_charts.py
-docs/          documentation, benchmark results, GIFs
+docs/          documentation (scaling guide, architecture, sizing, model, tests), benchmark results, banner and GIFs
 models/ tests/ docker-compose.yml
 ```
 
@@ -138,7 +160,29 @@ models/ tests/ docker-compose.yml
 
 Backend **100 % C++**, bus **Kafka**, inference **DeepStream C++**. The one deliberate, isolated exception is the model export tool (Python/PyTorch, runs once offline; at run time only C++ reads `model.onnx`).
 
-## License & credits
+## Author
 
-D-FINE: Apache-2.0 (`Peterande/D-FINE`, `ustc-community/dfine-nano-coco`). COCO: CC BY 4.0. Test smoke model `kenantabak/yolo26s-wildfire-smoke-early-detection-tr`: CC BY 4.0 (tests only).
-Test images: Wikimedia Commons (public domain), Flickr (CC BY 2.0). MinIO: AGPL-3.0, run unmodified as a separate service.
+**Nguyễn Phước Thành** ([@Zeres-Engel](https://github.com/Zeres-Engel)): design and implementation of the whole stack, from the C++ backend and CUDA kernels to the dashboard.
+
+## License
+
+Released under the **[Apache License 2.0](LICENSE)**. Third-party components keep their own licences, listed in **[NOTICE](NOTICE)**; the two to know about:
+
+- **MinIO is AGPL-3.0.** It runs unmodified as a separate container built from the upstream source and is not linked into any binary here; modifying MinIO itself would oblige you to publish those changes.
+- **NVIDIA DeepStream, TensorRT and CUDA** are under NVIDIA's licences and are used through the container base image; they are not redistributed in this repository.
+
+Model, dataset and test-asset licences (D-FINE Apache-2.0, COCO CC BY 4.0, test images from Wikimedia Commons and Flickr) are also in [NOTICE](NOTICE).
+
+## Citing
+
+```bibtex
+@software{nguyen_trong_dong_stadium_2026,
+  author  = {Nguyễn, Phước Thành},
+  title   = {Trống Đồng Stadium: scaling fire and smoke detection to multi-camera fleets},
+  version = {1.0.0},
+  year    = {2026},
+  url     = {https://github.com/Zeres-Engel/FireStadium}
+}
+```
+
+GitHub's *Cite this repository* button reads [CITATION.cff](CITATION.cff). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md) · security reports: [SECURITY.md](SECURITY.md).

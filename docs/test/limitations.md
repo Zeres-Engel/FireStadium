@@ -31,6 +31,10 @@ This document lists, **without embellishment**, what the system cannot yet do or
 - MinIO runs as a single node with root credentials in the demo, no bucket lifecycle (nothing is ever deleted) and no encryption. MinIO also no longer publishes prebuilt images, so we build it from source at a pinned release (`backend/docker/minio`).
 - The API is a single instance holding alerts in memory; evidence objects survive an API restart but the alert list pointing to them does not.
 
+### Tests
+- The golden suite (3 images) catches large preprocessing errors but **not subtle ones**: inputs 2× too large, BGR order and mean subtraction all still pass ([testing.md](testing.md)). More images and tighter score thresholds are needed.
+- The end-to-end test needs a backend that sees no other worker, so it stops the demo stack first.
+
 ### Performance
 - The L4 sizing is **one operating point measured by the project owner** (6 cameras × 40 MP × 10 fps, 960 tile inferences/s, 70 % utilisation, 25 min); the run is not part of this repository and every other configuration is scaled linearly from it. A TensorRT engine is not reusable across GPU architectures.
 - End-to-end latency (from a frame containing fire to the dashboard showing it) has not been measured.
