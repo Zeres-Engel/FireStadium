@@ -9,6 +9,8 @@ a flame 40 px wide in the camera becomes about **3.5 px**, too small to detect. 
 
 ## The technique
 
+This is a form of **sliced (tiled) inference**, the idea popularised for small objects by SAHI (Slicing Aided Hyper Inference); the difference here is that the tile count is chosen from the camera resolution, the planner and the merge are C++ with no Python runtime, and the result feeds a per-camera GPU budget.
+
 The frame is cut into overlapping **tiles**; each tile is resized to the detector input on its own, so the object keeps its detail.
 
 * **Dynamic:** the number of tiles follows the frame size, about one tile per 2.5 MP, clamped to **[1, 16]**.

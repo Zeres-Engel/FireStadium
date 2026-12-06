@@ -171,7 +171,15 @@ Released under the **[Apache License 2.0](LICENSE)**. Third-party components kee
 - **MinIO is AGPL-3.0.** It runs unmodified as a separate container built from the upstream source and is not linked into any binary here; modifying MinIO itself would oblige you to publish those changes.
 - **NVIDIA DeepStream, TensorRT and CUDA** are under NVIDIA's licences and are used through the container base image; they are not redistributed in this repository.
 
+**Free to use, with credit.** Apache-2.0 lets you use, modify and ship this, for free, including commercially. It asks you to keep the `LICENSE` and the `NOTICE` file, which names the author; if you build on the ideas
+(dynamic tiling for multi-camera detection, the tile-budget capacity model, HMM evidence accumulation), a link back to this repository and a mention of **Nguyễn Phước Thành** is appreciated.
+
 Model, dataset and test-asset licences (D-FINE Apache-2.0, COCO CC BY 4.0, test images from Wikimedia Commons and Flickr) are also in [NOTICE](NOTICE).
+
+## Work with me
+
+This is a personal project, built end to end by one engineer: C++ backend, CUDA kernels, DeepStream/TensorRT serving, Kafka, MinIO and the dashboard.
+If you need detection scaled to many cameras, high-resolution video analytics on GPUs, or a C++ serving backend, find me on GitHub: **[@Zeres-Engel](https://github.com/Zeres-Engel)**.
 
 ## Citing
 
@@ -186,3 +194,12 @@ Model, dataset and test-asset licences (D-FINE Apache-2.0, COCO CC BY 4.0, test 
 ```
 
 GitHub's *Cite this repository* button reads [CITATION.cff](CITATION.cff). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md) · security reports: [SECURITY.md](SECURITY.md).
+
+<details>
+<summary>Keywords</summary>
+
+multi-camera object detection · scaling detection models · dynamic tiling · sliced inference (SAHI-style) in C++ for DeepStream · small object detection on 40 MP frames ·
+NVIDIA L4 sizing · tile inference budget · DeepStream 7.1 · TensorRT · CUDA kernels · D-FINE · fire and smoke detection · HMM evidence accumulation · multi-object tracking ·
+Kafka event streaming · MinIO evidence storage · GPU camera scheduler · inference serving · video analytics
+
+</details>
