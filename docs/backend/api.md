@@ -1,8 +1,8 @@
-# 03 — Backend: API and protocol
+# — Backend: API and protocol
 
-## 1. HTTP API (`fs_api`, port 8000; via nginx it is `/api/` on port 8080)
+## HTTP API (`fs_api`, port 8000; via nginx it is `/api/` on port 8080)
 
-Every response is JSON (except SSE). Errors: `{"detail": "<message>"}`. The API sends `Access-Control-Allow-Origin: *` (see the security section in [07](07-operations-and-deployment.md)).
+Every response is JSON (except SSE). Errors: `{"detail": "<message>"}`. The API sends `Access-Control-Allow-Origin: *` (see the security section in [07](../deploy/operations-and-deployment.md)).
 
 | Method | Path | Description |
 |---|---|---|
@@ -13,6 +13,7 @@ Every response is JSON (except SSE). Errors: `{"detail": "<message>"}`. The API 
 | GET | `/api/alerts?limit=N&active_only=true` | most recent alerts (newest first); `limit` max 5000, default 100 |
 | POST | `/api/alerts/{id}/state?state=...` | change an alert's state |
 | GET | `/api/stream` | **SSE**: pushes new alerts in real time |
+| GET | `/api/boxes?cameras=cam-001,cam-002` | **SSE** (`event: boxes`): per-frame bounding boxes of the listed cameras (max 64) for the live-view overlay. Payload `{camera_id, ts, boxes:[{t,c,x,y,w,h}]}`, coordinates normalised 0..1 (top-left origin); an empty `boxes` clears the overlay |
 
 ### `GET /api/status` (real sample)
 
@@ -64,6 +65,27 @@ Matches the frontend's `CameraAlert` interface (`frontend/src/modules/stadium-ma
 | `severity` | `low` · `medium` · `high` · `critical` |
 | `state` | `unhandled` · `handling` · `resolved` |
 | `confidence` | 0..1 |
+| `workerId` | engine that raised it |
+| `box` | optional `{x,y,w,h}`, bounding box of the best detection, normalised 0..1 (top-left origin) |
+| `evidenceUrl` / `evidenceKey` | optional: the evidence snapshot (`GET evidenceUrl`) and its object key in MinIO |
+| `kafka` | where the message sits: `{topic, partition, offset}` |
+
+### `GET /api/alerts/{id}/evidence`
+
+The evidence snapshot of an alert (a JPEG: the frame with the boxes drawn), streamed from the **private** MinIO bucket.
+`404` if the alert has no evidence, `502` if object storage is unreachable or the object is missing. `Cache-Control: private, max-age=3600`.
+
+### `GET /api/kafka?limit=60`
+
+What the API itself consumed and produced, so the dashboard can show the event flow (backing the **Kafka** page):
+
+```json
+{"brokers":"kafka:9092",
+ "topics":[{"name":"fs.detections","count":309,"lastPartition":8,"lastOffset":231,"lastTs":1796554423123}],
+ "events":[{"ts":1796554423123,"direction":"consume","topic":"fs.detections","partition":8,"offset":231,
+            "key":"cam-025","bytes":342,"summary":"fire critical 91% cam-025 +evidence"}]}
+```
+`events` is newest first (a ring buffer of 300). Topics named `… (out)` are messages the API produced (assignments).
 
 ### `POST /api/alerts/{id}/state?state=handling|resolved|unhandled`
 
@@ -84,7 +106,7 @@ data: {"cameraId":"cam-439","confidence":0.9,"detectedAt":"...","id":"al-...","s
 - Limited by `MAX_SSE_CLIENTS` (default 64): beyond that it returns `503`. A client that reads too slowly (queue full at 500) is disconnected — the browser's `EventSource` reconnects on its own.
 - Via nginx: buffering and compression are off, `proxy_read_timeout 1h`; at most 20 concurrent connections per IP.
 
-## 2. Kafka protocol (`backend/common/include/fs/protocol.h`)
+## Kafka protocol (`backend/common/include/fs/protocol.h`)
 
 All messages are UTF-8 JSON.
 
@@ -92,8 +114,11 @@ All messages are UTF-8 JSON.
 
 ```json
 {"id":"al-1cd33949d44a","camera_id":"cam-784","type":"fire","severity":"critical",
- "confidence":0.96,"detected_at":"2026-12-05T09:07:13.541+00:00","worker_id":"abc123"}
+ "confidence":0.96,"detected_at":"2026-12-05T09:07:13.541+00:00","worker_id":"abc123",
+ "evidence_key":"evidence/cam-784/1796554423123-fire.jpg","box":{"x":0.27,"y":0.0,"w":0.59,"h":0.94}}
 ```
+`evidence_key` (object key in the MinIO bucket) and `box` (normalised, top-left origin) are **optional**; the worker uploads the
+snapshot first and only then publishes the message, so a key in Kafka always points to an existing object. An out-of-frame `box` is dropped, the alert stays valid.
 The API accepts a message when: `id` and `camera_id` are non-empty; `type ∈ {fire,smoke,flare}`; `severity ∈ {low,medium,high,critical}`; `confidence ∈ [0,1]`; `detected_at` is present. If invalid ⇒ it is forwarded verbatim to `fs.detections.dlq` (without blocking the stream).
 
 ### `fs.heartbeats` — core → API (key = `worker_id`), every 5 seconds
@@ -110,7 +135,7 @@ The API accepts a message when: `id` and `camera_id` are non-empty; `type ∈ {f
 ```
 An **empty value (tombstone)** = the worker has been considered dead (empty list). A worker reads partition 0 from the beginning, filters by its own key, and applies the latest value after 1 second of quiet.
 
-## 3. Orchestration behavior — summary of constants
+## Orchestration behavior — summary of constants
 
 | Behavior | Default | Variable |
 |---|---|---|
@@ -122,10 +147,10 @@ An **empty value (tombstone)** = the worker has been considered dead (empty list
 | SSE capacity | 64 clients | `MAX_SSE_CLIENTS` |
 | HTTP thread count | 96 (each SSE holds 1 thread) | `HTTP_THREADS` |
 
-Algorithm details: [01 §4.3](01-architecture.md#43-scheduler-algorithm-backendappsrcschedulercpp).
+Algorithm details: [the scheduler algorithm](../ARCHITECTURE.md#scheduler-algorithm-backendappsrcschedulercpp).
 
-## 4. `fs_api` concurrency model
+## `fs_api` concurrency model
 
 Threads: the `fs.detections` consumer, the `fs.heartbeats` consumer, the reaper (every 1 second: removes dead workers, rebalances), and HTTP (a pool). `Cluster` and `AlertStore` are thread-safe through internal mutexes. Alerts flow through the `Hub`: each SSE client has its own queue.
 
-**Known limitation:** all state (workers, alerts, camera → worker) lives **in memory, in a single instance**. Restarting the API loses alert history (workers re-register themselves through heartbeats within a few seconds); multiple instances cannot run in parallel unless state is moved out (Redis/DB). See [09](09-limitations-and-roadmap.md).
+**Known limitation:** all state (workers, alerts, camera → worker) lives **in memory, in a single instance**. Restarting the API loses alert history (workers re-register themselves through heartbeats within a few seconds); multiple instances cannot run in parallel unless state is moved out (Redis/DB). See [09](../test/limitations.md).

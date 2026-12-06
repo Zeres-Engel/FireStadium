@@ -7,7 +7,7 @@
 #   bash tests/run-all.sh --only <stage>   only one stage: static | unit | frontend | e2e | golden
 #
 # Stages:
-#   static    valid compose config; syntax of every shell script; lock files in the right format
+#   static    valid compose config; syntax of every shell script; lock files in the right format; documentation links
 #   unit      build backend/core/model-fetch (ctest runs INSIDE docker build: scheduler, cluster, alert, protocol,
 #             D-FINE + YOLOv8 parsers, nvinfer config rendering, engine fingerprint...)
 #   frontend  tsc -b + vite build (TypeScript type check, blocks inline scripts for CSP)
@@ -61,6 +61,8 @@ static_checks() {
   for f in tests/run-all.sh backend/docker/kafka/create-topics.sh backend/docker/model-fetch/fetch-model.sh; do
     bash -n "$f" || sh -n "$f"
   done
+  # every relative link and #anchor in every markdown file must resolve
+  python3 tests/check-docs-links.py || python tests/check-docs-links.py
   # lock files: every data row has exactly 5 fields, a valid sha256 (or '-' for inline)
   for lock in backend/docker/model-fetch/models.lock tests/fixtures.lock; do
     tr -d '\r' <"$lock" | grep -v '^[[:space:]]*#' | grep -v '^[[:space:]]*$' | while IFS='|' read -r g rel url sha size extra; do
@@ -99,6 +101,12 @@ e2e_tests() {
   local rc=$?
   c down --remove-orphans >/dev/null 2>&1
   return $rc
+}
+
+# ------------------------------------------------------------------------------------------ cuda
+# The CUDA pixel-metrics engine must give EXACTLY the CPU reference's counters (random frames, edge ROIs, odd sizes).
+cuda_selftest() {
+  docker run --rm --gpus all --entrypoint /opt/core/bin/fs_cuda_check bronze-drum-stadium-core:latest --selftest
 }
 
 # ------------------------------------------------------------------------------------------ golden
@@ -158,6 +166,7 @@ if want golden; then
   if [ "$SKIP_GPU" = 1 ]; then skip "golden: model on real images" "--skip-gpu"
   elif ! have_gpu; then skip "golden: model on real images" "NVIDIA container runtime not found"
   else
+    stage "cuda: pixel-metrics kernels == CPU reference (bit-exact)" cuda_selftest
     stage "golden: prepare (reference images, D-FINE model, smoke model)" golden_prepare
     stage "golden: D-FINE-N on COCO images (vs the original PyTorch)" golden_dfine
     stage "golden: real-smoke model (YOLO26s) on smoke images + negative images" golden_smoke

@@ -1,6 +1,6 @@
-# 02 — Setup and run
+# — Setup and run
 
-## 1. Requirements
+## Requirements
 
 | | For the dashboard + simulated workers | For real AI (`gpu` profile) |
 |---|---|---|
@@ -13,7 +13,7 @@
 
 Check the GPU inside Docker: `docker run --rm --gpus all ubuntu nvidia-smi` (the toolkit injects `nvidia-smi` into the container automatically), or `docker info` must list the `nvidia` runtime.
 
-## 2. docker-compose profiles
+## docker-compose profiles
 
 | Command | What runs | Use when |
 |---|---|---|
@@ -26,7 +26,7 @@ Check the GPU inside Docker: `docker run --rm --gpus all ubuntu nvidia-smi` (the
 
 The simulated worker (`fs_sim_worker`) uses exactly the same Kafka client + protocol as the real core but emits **random** alerts, with no GPU. Not for production use.
 
-## 3. Ports
+## Ports
 
 | Host port | Service | Notes |
 |---|---|---|
@@ -35,7 +35,7 @@ The simulated worker (`fs_sim_worker`) uses exactly the same Kafka client + prot
 | 5173 | Vite dev (`dev` profile) | |
 | — | Kafka | **not** published to the host (inside the compose network only) |
 
-## 4. First run — expected timing
+## First run — expected timing
 
 | Step | Time (dev machine) |
 |---|---|
@@ -43,10 +43,10 @@ The simulated worker (`fs_sim_worker`) uses exactly the same Kafka client + prot
 | Pull the DeepStream image | depends on the network (several GB) |
 | `model-fetch` (~30 MB) | a few seconds |
 | `model-export` (CPU) | a few tens of seconds (Python libraries are baked into the image) |
-| **`model-prepare` — build the TensorRT engine** | **~6 minutes** (FP16, D-FINE nano, RTX 3070 Laptop). First time only for each model/batch/GPU |
+| **`model-prepare` — build the TensorRT engine** | **several minutes** (FP16, D-FINE nano). First time only for each model/batch/GPU |
 | Later runs | the engine loads in ~2 seconds; the whole chain is up in ~45 seconds |
 
-## 5. Trial run on a single-GPU machine (laptop)
+## Trial run on a single-GPU machine (laptop)
 
 By default `BATCH_SIZE=96` and 12 workers — too large for a laptop. Run a small configuration:
 
@@ -62,7 +62,7 @@ Note: `BATCH_SIZE` must not exceed `CAMERAS_PER_GPU` (the core clamps it). With 
 To see alerts with the original COCO model (only to watch the pipeline work, **not real fire detection**), temporarily map COCO labels to alert types:
 `FIRE_LABELS=car SMOKE_LABELS=person FLARE_LABELS=bus`.
 
-## 6. Using real cameras
+## Using real cameras
 
 The core derives the URI from `camera_id`:
 
@@ -73,7 +73,7 @@ RTSP parameters: `RTSP_TCP` (TCP by default), `RTSP_LATENCY_MS`, `RTSP_RECONNECT
 
 > Not verified with real RTSP cameras in this repo.
 
-## 7. Common commands
+## Common commands
 
 ```bash
 docker compose ps                                  # status + health
@@ -87,7 +87,7 @@ docker compose --profile sim down -v               # stop + DELETE Kafka data
 
 Manual failover test: `docker stop firestadium-sim-worker-1`, wait ~20 seconds, `curl .../api/status` → `workers: 11`, still `cameras_assigned: 966`.
 
-## 8. Frontend dev (HMR)
+## Frontend dev (HMR)
 
 ```bash
 docker compose --profile dev up --build frontend-dev   # http://localhost:5173

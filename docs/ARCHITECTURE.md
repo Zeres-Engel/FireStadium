@@ -1,13 +1,13 @@
-# 01 — System architecture
+# — System architecture
 
-## 1. Problem and goals
+## Problem and goals
 
 - Monitor **966 cameras** in a stadium and detect **fire, smoke and flares** early (flares and smoke bombs are banned from the stadium but often show up in the stands).
 - Detect with AI on GPUs and deliver alerts to the dashboard within seconds.
 - Tolerate failures: losing one GPU card must **not** leave any camera unmonitored (N+1).
 - Each **NVIDIA L4** card runs **96 cameras at ~70% utilization** stably (figure provided by the project owner; treated as the hardware ceiling).
 
-## 2. Big picture
+## Big picture
 
 ```mermaid
 flowchart LR
@@ -44,7 +44,7 @@ flowchart LR
 
 **Core principle:** *video does not go through Kafka*. Each `fs_core` pulls the RTSP streams of its assigned cameras itself and decodes them with NVDEC on its own card. Kafka only carries **small events** (alerts, heartbeats, camera-assignment commands) — tens to a few hundred bytes, at low frequency.
 
-## 3. Components
+## Components
 
 | Component | Technology | Role | Source |
 |---|---|---|---|
@@ -56,9 +56,9 @@ flowchart LR
 | **common** | C++ | Kafka client, JSON protocol, utilities — shared by core and API | `backend/common/` |
 | **Model tools** | shell + Python (isolated) | `model-fetch` (download, sha256 check), `model-export` (verified ONNX export) | `backend/docker/model-*` |
 
-## 4. Main data flows
+## Main data flows
 
-### 4.1 From frame to alert
+### From frame to alert
 
 ```mermaid
 sequenceDiagram
@@ -90,7 +90,7 @@ sequenceDiagram
 
 **Severity** (`confirm.cpp`): from the confidence score — ≥0.95 → `critical`, ≥0.85 → `high`, otherwise `medium`; a box covering ≥10% of the frame raises it one level. **Only `fire` can reach `critical`**; `smoke` and `flare` are capped at `high`.
 
-### 4.2 Assigning cameras to workers (orchestration)
+### Assigning cameras to workers (orchestration)
 
 ```mermaid
 sequenceDiagram
@@ -112,14 +112,14 @@ sequenceDiagram
 - If a heartbeat reports a **camera count that differs** from the scheduler's (the worker just restarted and missed the command), the API **resends** the assignment.
 - A restarted worker reads `fs.assignments` **from the beginning** and takes the latest value for its own key — so no separate "control queue" such as RabbitMQ is needed.
 
-### 4.3 Scheduler algorithm (`backend/app/src/scheduler.cpp`)
+### Scheduler algorithm (`backend/app/src/scheduler.cpp`)
 
 1. Remove the cameras of workers that are no longer alive.
 2. Balance level `target = min(96, ceil(total_cameras / worker_count))`; any worker holding more than `target` sheds the excess.
 3. Unowned cameras are assigned one by one to the **least-loaded** worker still under the cap of 96. When there is no room left, the camera **stays "unowned"** — it **never overfills a card beyond 96** (honoring the verified sizing).
 4. **Sticky**: cameras move only when a worker joins or leaves, so RTSP streams are not interrupted needlessly.
 
-## 5. Sizing: why 12 cards
+## Sizing: why 12 cards
 
 ```
 966 cameras ÷ 96 cameras/card = 10.06  →  at least 11 cards needed
@@ -129,9 +129,9 @@ To tolerate one failed card (N+1):  (W − 1) × 96 ≥ 966  →  W = 12
 
 Verified by an e2e test: losing 1 of 12 cards still covers all 966; losing one more (10 left) leaves exactly **6 unowned cameras** and **every card at exactly 96, with no overfilling**.
 
-Capacity is expressed as *cameras per card*. Actual load also depends on the **inference rate per camera**. Two levers reduce load: `DROP_FRAME_INTERVAL` (drop frames right at the decoder) and `INFER_INTERVAL` (nvinfer skips batches). Measured on the dev machine (RTX 3070 Laptop, FP16, TensorRT, **GPU only, batch 8**): ~10 ms/batch ≈ 600 images/second — **not an L4 figure** and not counting decoding/preprocessing. See [07](07-operations-and-deployment.md).
+Capacity is really a budget of **tile inferences per second per card**: one L4 carries 960/s at 70 % GPU utilisation (measured by the project owner), and a camera costs *tiles per frame × fps*. Full HD cameras (1 tile) therefore fit **96 per card** (this 966-camera layout: 11 cards, 12 with a spare), while 40 MP cameras (16 tiles) fit **6 per card** (40 cameras: 7 cards). Details: [demo/l4-sizing.md](demo/l4-sizing.md). Two levers reduce the load per camera: `DROP_FRAME_INTERVAL` (drop frames right at the decoder) and `INFER_INTERVAL` (nvinfer skips batches).
 
-## 6. Inside `fs_core`
+## Inside `fs_core`
 
 ```mermaid
 flowchart LR
@@ -149,14 +149,14 @@ flowchart LR
 
 Points worth noting:
 
-- **Adding/removing cameras at run time** does not stop the pipeline. A mandatory technical note: the source bin must set `async-handling=TRUE`, otherwise the pipeline stalls after a few frames (see [08](08-troubleshooting.md)).
+- **Adding/removing cameras at run time** does not stop the pipeline. A mandatory technical note: the source bin must set `async-handling=TRUE`, otherwise the pipeline stalls after a few frames (see [08](deploy/troubleshooting.md)).
 - **The cap of 96** is enforced in both the scheduler and the `Controller` (the core refuses to accept more than the cap even if told to).
-- **The nvinfer config is rendered at startup** from a template + environment variables + `labels.txt` (the class count comes from the number of lines in labels). See [04](04-model-d-fine.md).
+- **The nvinfer config is rendered at startup** from a template + environment variables + `labels.txt` (the class count comes from the number of lines in labels). See [04](model/d-fine.md).
 - **The TensorRT engine** name includes a content hash of `model.onnx` → changing the model always builds a new engine, and a stale engine is never used by mistake.
 - **Monitoring**: the heartbeat carries `gpu_util` measured for real via NVML, the camera count, and the number of **offline** cameras (no frames within 10 seconds); a periodic log prints the card's total FPS.
 - **Healthcheck**: an "alive" file is refreshed on every heartbeat while the pipeline is `PLAYING` and error-free.
 
-## 7. Kafka topics
+## Kafka topics
 
 Declared by the `kafka-init` job (`backend/docker/kafka/create-topics.sh`), which is idempotent and converges the configuration on its own.
 
@@ -165,14 +165,15 @@ Declared by the `kafka-init` job (`backend/docker/kafka/create-topics.sh`), whic
 | `fs.detections` | `camera_id` | 12 | 7 days | core → API | confirmed alerts |
 | `fs.detections.dlq` | `camera_id` | 1 | 7 days | API → (human) | messages that failed to parse / had invalid values |
 | `fs.heartbeats` | `worker_id` | 3 | 5 minutes | core → API | alive, load, camera count, offline cameras |
+| `fs.boxes` | `camera_id` | 6 | 1 minute | core → API | live-view bounding boxes of each processed frame (≤ `BOX_FPS` per camera, default 5), relayed to SSE, never stored; loss-tolerant |
 | `fs.assignments` | `worker_id` | **1** | **compacted** | API → core | the worker's camera list; empty value = worker is dead |
 
 - Key = `camera_id` ⇒ all alerts of one camera land in the same partition and **keep their order**.
 - `fs.assignments` **must have 1 partition and be compacted** (workers `assign()` partition 0 from the beginning); the kafka-init job **fails** otherwise.
 - Producer: **idempotent, `acks=all`**. Consumer: **commits the offset after processing completes** (at-least-once).
-- Detailed JSON formats: [03](03-backend-api.md).
+- Detailed JSON formats: [03](backend/api.md).
 
-## 8. Design decisions and rationale
+## Design decisions and rationale
 
 | Decision | Rationale | Trade-off |
 |---|---|---|
@@ -181,13 +182,13 @@ Declared by the `kafka-init` job (`backend/docker/kafka/create-topics.sh`), whic
 | `fs.assignments` **compacted + read from the beginning** | A restarted worker recovers its state by itself, no separate control queue needed | A 1-second debounce is needed when replaying history |
 | **Sticky** scheduler + hard cap | No pointless RTSP interruptions; protects the 70% operating point | Distribution can drift by a few cameras after many failovers |
 | **Two layers** of deduplication | The core reduces noise at the source; the API protects the dashboard | Two parameter sets that must be tuned consistently |
-| API state **in memory**, 1 instance | Simple, enough for the early phase | A restart loses alert history; cannot scale horizontally (see [09](09-limitations-and-roadmap.md)) |
+| API state **in memory**, 1 instance | Simple, enough for the early phase | A restart loses alert history; cannot scale horizontally (see [09](test/limitations.md)) |
 | Custom C++ parser + **raw** model (logits, boxes) | Full control over post-processing, verifiable | Models exported with built-in post-processing are incompatible |
 | ONNX is exported in-house and **numerically verified** | A prebuilt ONNX was once found **broken** (logits off by 8.8) | Needs a one-off Python job |
 | TensorRT engine **keyed by the ONNX content hash** | Swapping the model never runs a stale engine | Every new model rebuilds the engine (a few minutes) |
 | Docker: non-root, capabilities dropped, read-only rootfs | Smaller attack surface | `tmpfs` is needed for a few paths (nginx) |
 
-## 9. Deployment model
+## Deployment model
 
 ```
 ┌──────────────── GPU machine/cluster ────────┐   ┌────── Control machine ─────┐
@@ -197,10 +198,10 @@ Declared by the `kafka-init` job (`backend/docker/kafka/create-topics.sh`), whic
         ▲ RTSP from 966 cameras
 ```
 
-In the repo, `docker-compose.yml` runs everything on **one machine** for development and testing. For a real deployment (multiple GPU hosts, a 3-broker Kafka), see [07](07-operations-and-deployment.md).
+In the repo, `docker-compose.yml` runs everything on **one machine** for development and testing. For a real deployment (multiple GPU hosts, a 3-broker Kafka), see [07](deploy/operations-and-deployment.md).
 
-## 10. Security (current state)
+## Security (current state)
 
 - Non-root containers (`fsapp`/`fscore`/`nginx`, uid 10001/101), `cap_drop: ALL`, `no-new-privileges`, read-only rootfs for API/sim/frontend.
 - nginx: CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, per-IP connection/rate limits.
-- **Not yet in place**: authentication/authorization for the API and dashboard, TLS (TLS is assumed to terminate at an outer layer), Kafka encryption/ACLs (currently PLAINTEXT; the Kafka port is not published to the host). This must be done before exposing the system to a real network — see [09](09-limitations-and-roadmap.md).
+- **Not yet in place**: authentication/authorization for the API and dashboard, TLS (TLS is assumed to terminate at an outer layer), Kafka encryption/ACLs (currently PLAINTEXT; the Kafka port is not published to the host). This must be done before exposing the system to a real network — see [09](test/limitations.md).

@@ -1,0 +1,10 @@
+{
+  "gpu": "NVIDIA L4",
+  "measured_by": "project owner",
+  "reproducible_from_repo": false,
+  "note": "Measured on a real L4 by the project owner; the run itself is not part of this repository. Everything else in the sizing pages is scaled linearly from this operating point.",
+  "workload": { "cameras": 6, "megapixels": 40, "fps": 10, "tiles_per_frame": 16 },
+  "duration_min": 25,
+  "gpu_util": 0.70,
+  "tile_inferences_per_s": 960
+}

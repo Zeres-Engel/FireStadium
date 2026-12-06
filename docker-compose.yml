@@ -111,6 +111,11 @@ services:
       WORKER_TIMEOUT: ${WORKER_TIMEOUT:-15}
       REBALANCE_DEBOUNCE: ${REBALANCE_DEBOUNCE:-2}
       ALERT_COOLDOWN: ${ALERT_COOLDOWN:-30}
+      # Object storage with the alert evidence (the API streams objects to the dashboard; the bucket stays private)
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-fsevidence}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change-me-fs-evidence}
+      S3_BUCKET: ${S3_BUCKET:-evidence}
     depends_on:
       kafka-init:
         condition: service_completed_successfully
@@ -122,6 +127,28 @@ services:
     logging: *default-logging
     restart: unless-stopped
     # healthcheck: taken from the image (`fs_api --health`)
+
+  # ===== OBJECT STORAGE: MinIO holds the evidence snapshot of every alert (key is carried in the Kafka message) =====
+  # The S3 API (:9000) is only reachable inside the compose network; the web console is bound to localhost:9001.
+  # Demo credentials come from MINIO_ROOT_USER / MINIO_ROOT_PASSWORD (set real ones, and use per-service accounts, for any shared deployment).
+  minio:
+    build:
+      context: ./backend/docker/minio
+    image: bronze-drum-stadium-minio:latest
+    container_name: bronze-drum-minio
+    <<: *hardening
+    environment:
+      HOME: /data
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-fsevidence}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-fs-evidence}
+    volumes:
+      - minio-data:/data
+    ports:
+      - "127.0.0.1:9001:9001"
+    mem_limit: 1g
+    logging: *default-logging
+    restart: unless-stopped
+    # healthcheck: taken from the image (GET /minio/health/live)
 
   # ===== MODEL: download the ORIGINAL D-FINE nano weights (COCO, HuggingFace checkpoint) into ./models, verify sha256 =====
   #   docker compose --profile models run --rm model-fetch                       # download only
@@ -239,6 +266,54 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
+  # DEMO camera source (profile "demo"): an RTSP server looping 10 clips as cam-001..cam-010 (see docs/demo/dashboard-demo.md).
+  #   expects the recorded feeds in ./data/demo/video (not part of the repository).
+  #   MODEL_NAME=fire_smoke_poc BATCH_SIZE=8 CAMERAS_PER_GPU=10 TOTAL_CAMERAS=10 RTSP_URI_TEMPLATE=rtsp://rtsp:8554/{id} \
+  #     docker compose --profile demo up -d rtsp   (then start backend + core with the same variables: --profile gpu)
+  rtsp:
+    profiles: ["demo"]
+    image: bluenviron/mediamtx:latest-ffmpeg
+    <<: *hardening
+    volumes:
+      - ./backend/docker/demo/mediamtx.yml:/mediamtx.yml:ro
+      - ./data/demo/video:/video:ro
+    logging: *default-logging
+    restart: unless-stopped
+
+  # SIMULATED CORE ENGINE for the demo (profile "replay"): replays the detections recorded from the demo clips with the real
+  # alert-confirmation logic, stores an evidence snapshot in MinIO and publishes the alert to Kafka (see docs/demo/dashboard-demo.md).
+  #   TOTAL_CAMERAS=40 CAMERAS_PER_GPU=40 docker compose --profile replay up -d backend replay-worker
+  replay-worker:
+    profiles: ["replay"]
+    build:
+      context: ./backend
+      dockerfile: docker/app.Dockerfile
+      target: replay
+    image: bronze-drum-stadium-replay:latest
+    <<: *hardening
+    read_only: true
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      WORKER_ID: replay-1
+      CAMERAS_PER_GPU: ${CAMERAS_PER_GPU:-96}
+      CLIPS_DIR: /clips
+      SAMPLE_FPS: ${SAMPLE_FPS:-6} # like the real core's DROP_FRAME_INTERVAL
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-fsevidence}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change-me-fs-evidence}
+      S3_BUCKET: ${S3_BUCKET:-evidence}
+    volumes:
+      - ./data/demo/annotated:/clips:ro
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+    mem_limit: 256m
+    stop_grace_period: 15s
+    logging: *default-logging
+    restart: unless-stopped
+
   # ===================== TESTS (profile "test") — run via tests/run-all.sh =====================
   # Download the reference images (sha256 pinned in tests/fixtures.lock) into ./tests/fixtures.
   test-fixtures:
@@ -323,6 +398,9 @@ services:
     tmpfs:
       - /tmp
       - /etc/nginx/conf.d:uid=101,gid=101,mode=755 # the entrypoint writes default.conf generated from the template
+    volumes:
+      - ./data/demo/annotated:/usr/share/nginx/html/demo/video:ro # demo footage with boxes burned in + per-frame boxes JSON 
+      - ./data/demo/video:/usr/share/nginx/html/demo/raw:ro # the same clips without boxes (the detail page draws the boxes itself)
     depends_on:
       backend:
         condition: service_healthy
@@ -358,4 +436,5 @@ services:
     restart: "no"
 
 volumes:
+  minio-data:
   kafka-data:

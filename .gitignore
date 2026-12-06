@@ -21,3 +21,13 @@ pnpm-debug.log*
 /tests/fixtures/
 /tests/.logs/
 /tests/mutants/
+
+# Recorded demo data: feeds, per-frame boxes, evidence snapshots (data/demo/annotated/cam-*/*.snap/*.jpg), recordings, logs
+/data/
+/labels.json
+*.mp4
+!/docs/media/*.mp4
+
+# Local-only working directory (model training, labelling, demo-footage scripts): never committed.
+/tools/
+__pycache__/

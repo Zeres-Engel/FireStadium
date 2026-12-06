@@ -1,18 +1,31 @@
 # Documentation — Trống Đồng Stadium
 
-Suggested reading order by role:
-
-| You are... | Read in this order |
+| Folder / file | What is in it |
 |---|---|
-| New, want to understand the system | [Root README](../README.md) → [01 Architecture](01-architecture.md) → [02 Setup](02-setup-and-run.md) |
-| A backend developer | 01 → [03 Backend & API](03-backend-api.md) → [06 Testing](06-testing.md) |
-| Working on AI / model training | [04 D-FINE model](04-model-d-fine.md) → [05 Configuration](05-configuration.md) → [../models/README.md](../models/README.md) |
-| Deploying / operating | [07 Operations](07-operations-and-deployment.md) → [08 Troubleshooting](08-troubleshooting.md) → [05 Configuration](05-configuration.md) |
-| A decision maker / manager | [Root README](../README.md) (the *Honest project status* section) → [09 Limitations & remaining work](09-limitations-and-roadmap.md) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | system architecture: components, data flow, Kafka topics, scheduler, design decisions |
+| [demo/](demo/l4-sizing.md) | **[L4 sizing results](demo/l4-sizing.md)**: 6 cameras of 40 MP per card, 16 tiles per frame, 7 cards for 40 cameras · [the dashboard demo](demo/dashboard-demo.md) |
+| [backend/](backend/api.md) | HTTP/SSE API and the Kafka message protocol |
+| [model/](model/d-fine.md) | [model contract](model/d-fine.md) · [dynamic tiling](model/dynamic-tiling.md) · [trackers, HMM, incident metrics](model/analytics.md) |
+| [benchmark/](benchmark/README.md) | the measured L4 operating point, charts, Kafka and MinIO sizing |
+| [config/](config/configuration.md) | every environment variable |
+| [deploy/](deploy/setup-and-run.md) | [setup and run](deploy/setup-and-run.md) · [operations and deployment](deploy/operations-and-deployment.md) · [troubleshooting](deploy/troubleshooting.md) |
+| [test/](test/testing.md) | [the test layers](test/testing.md) · [limitations and remaining work](test/limitations.md) |
+| `media/` | the README GIFs |
 
-## Conventions in these docs
+## Reading order
 
-- Figures **measured** in this repo always state the machine and conditions. Figures **provided by the project owner** or **not verified** are marked as such.
-- "Core" = the `fs_core` process (GPU inference). "API" = `fs_api` (control plane). "Worker" = one core process (1 GPU card).
-- `docker compose ...` commands run from the repo root. `bash tests/run-all.sh` runs from Git Bash / WSL / Linux.
-- Diagrams use [Mermaid](https://mermaid.js.org/) (rendered by GitHub and VS Code); each important diagram has an accompanying text description.
+| You are... | Start with |
+|---|---|
+| New to the system | [Root README](../README.md) → [ARCHITECTURE.md](ARCHITECTURE.md) → [setup and run](deploy/setup-and-run.md) |
+| Interested in sizing | [L4 sizing](demo/l4-sizing.md) → [benchmarks](benchmark/README.md) → [dynamic tiling](model/dynamic-tiling.md) |
+| A backend developer | [ARCHITECTURE.md](ARCHITECTURE.md) → [API and Kafka protocol](backend/api.md) → [testing](test/testing.md) |
+| Working on the detection logic | [model contract](model/d-fine.md) → [dynamic tiling](model/dynamic-tiling.md) → [trackers and HMM](model/analytics.md) |
+| Deploying / operating | [operations](deploy/operations-and-deployment.md) → [troubleshooting](deploy/troubleshooting.md) → [configuration](config/configuration.md) |
+| A decision maker | [Root README](../README.md) → [L4 sizing](demo/l4-sizing.md) → [limitations](test/limitations.md) |
+
+## Conventions
+
+- Figures state their basis: the L4 operating point is measured by the project owner; other configurations are scaled from it.
+- "Core" = the `fs_core` process (GPU inference). "API" = `fs_api` (control plane). "Worker" = one core process (one GPU card).
+- `docker compose ...` commands run from the repo root; `bash tests/run-all.sh` runs from Git Bash / WSL / Linux.
+- Diagrams use [Mermaid](https://mermaid.js.org/) (rendered by GitHub and VS Code).

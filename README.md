@@ -1,79 +1,144 @@
-# Trống Đồng Stadium — Fire / smoke / flare monitoring system
+<div align="center">
 
-A monitoring system for **966 cameras** that detects **fire, smoke and flares** in real time for a stadium. Detection is AI running on **NVIDIA L4** GPUs (DeepStream + TensorRT, **D-FINE nano** model), and alerts are pushed instantly to a map dashboard shaped like a **Đông Sơn bronze drum**.
+# 🔥 Trống Đồng Stadium
 
+**A serving stack for real-time fire & smoke detection on high-resolution cameras: 40 cameras × 40 MP × 10 FPS on 7 NVIDIA L4, from NVDEC and CUDA on the GPU, through Kafka, to an alert on a bronze-drum map.**
+
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
+![CUDA](https://img.shields.io/badge/CUDA-12.6-76B900?logo=nvidia&logoColor=white)
+![DeepStream](https://img.shields.io/badge/DeepStream-7.1-76B900?logo=nvidia&logoColor=white)
+![TensorRT](https://img.shields.io/badge/TensorRT-10.3-76B900?logo=nvidia&logoColor=white)
+![Kafka](https://img.shields.io/badge/Apache%20Kafka-KRaft-231F20?logo=apachekafka&logoColor=white)
+![MinIO](https://img.shields.io/badge/MinIO-S3-C72E49?logo=minio&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![nginx](https://img.shields.io/badge/nginx-009639?logo=nginx&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
+<img src="docs/media/detection.gif" alt="Four cameras with the detector's fire and smoke boxes and confidences" width="800">
+
+<sub>Detection on four camera feeds: fire and smoke boxes with confidence, as the core engine emits them.</sub>
+
+<img src="docs/media/demo.gif" alt="Dashboard: drum map, camera grid with live tags, player with detection timeline, Kafka event flow, evidence in MinIO" width="800">
+
+<sub>The dashboard: drum map → cameras with live FIRE/SMOKE tags → player with detection timeline → Kafka flow and the evidence stored in MinIO.</sub>
+
+</div>
+
+---
+
+## What this repository shows
+
+The **serving side** of a fire-monitoring system: a **C++ backend**, **Kafka** as the only bus, **DeepStream/TensorRT** inference, **CUDA** pixel analytics, **dynamic tiling** for 40 MP cameras,
+object storage for evidence, and a dashboard designed for the person who has to react in seconds. The stadium map is a **Đông Sơn bronze drum**.
+
+> **What is real and what is not.** The dashboard demo replays **recorded feeds** through a simulated core engine; everything downstream of it (analytics code, Kafka, scheduler, MinIO, API, dashboard) is real.
+> The L4 sizing is one operating point measured by the project owner; it has not been run with real RTSP cameras from this repository.
+> See [docs/demo/dashboard-demo.md](docs/demo/dashboard-demo.md) and [docs/benchmark/](docs/benchmark/README.md).
+
+## Engineering highlights
+
+| | |
+|---|---|
+| **Dynamic tiling, up to 16 tiles** | A 40 MP frame squashed to 640×640 keeps 1 % of its pixels. It is cut into overlapping, near-square tiles instead (1 tile for 2 MP, 6 for 8–11 MP, **16 for 40 MP**): objects keep **3.5× the pixels**, detections are merged back across tile borders ([docs/model/dynamic-tiling.md](docs/model/dynamic-tiling.md)). |
+| **Separate fire and smoke trackers** | Different motion models, gates and timeouts: flames jitter and flicker, smoke drifts upward, fragments and merges. Kalman filter + per-track state ([docs/model/analytics.md](docs/model/analytics.md)). |
+| **HMM evidence accumulation** | A two-state HMM (real vs spurious) integrates 1–2 s of confidence, flicker/drift and growth before alerting, so a floodlight scoring 0.9 on every frame **never** alerts while a flickering, spreading flame does within ~1 s. |
+| **Incident metrics in every alert** | Fire **area** (flame pixels, not the box), **duration**, **growth %/s**, **spread speed** (px/s), HMM confidence; severity escalates when a fire grows or spreads fast. |
+| **CUDA pixel kernel** | One launch for all boxes, warp-shuffle reductions, 5 atomics per block; measures the true flame/smoke area and the flicker/drift per box, bit-identical to its CPU reference (`fs_cuda_check --selftest`). |
+| **Kafka end to end** | Alerts, heartbeats, camera assignments (compacted topic), live boxes, DLQ. Idempotent producers, commit-after-handle consumers; every alert shows its partition/offset on the dashboard's Kafka page. |
+| **Evidence in MinIO** | The snapshot is stored **before** the alert is published, so a key in Kafka always points to an object. A dependency-free C++ S3 client (AWS SigV4) tested against AWS's published signature. |
+| **Scheduler with failover** | Sticky assignment of cameras to GPU workers, hard per-card cap, tombstone-based dead-worker handling; the end-to-end test kills cards and checks every camera is still owned exactly once. |
+| **Guard-first UI** | Alerts ordered by danger then spread speed, "SPREADING FAST", one-click evidence with Kafka coordinates, acknowledge/resolve, a player with a detection timeline and frame stepping. |
+| **Tested like a product** | Unit tests inside `docker build`, 16 analytics, pixel-rule and tiling tests, GPU-vs-CPU kernel self-test, end-to-end over real Kafka with 12 virtual workers, golden tests against independent references with a **negative control** that must fail. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  CAM["RTSP cameras<br/>40 × 40 MP"] --> DEC
+  subgraph GPU worker ["fs_core · 1 process = 1 GPU (DeepStream C++)"]
+    DEC["NVDEC decode"] --> TIL["Dynamic tiling<br/>≤ 16 tiles"]
+    TIL --> DET["TensorRT<br/>D-FINE-N"]
+    DET --> PIX["CUDA pixel stats<br/>area · flicker · drift"]
+    PIX --> TRK["Fire tracker<br/>Smoke tracker<br/>+ HMM"]
+  end
+  TRK -->|"alert + metrics"| K[("Apache Kafka<br/>fs.detections")]
+  TRK -->|"snapshot"| M[("MinIO<br/>evidence")]
+  K --> API["fs_api (C++)<br/>scheduler · dedup · SSE"]
+  API -->|"assignments"| K
+  M -.->|"read via API"| API
+  API --> WEB["React dashboard<br/>via nginx"]
 ```
-RTSP cameras ─▶ fs_core (DeepStream C++, 1 process / 1 GPU card) ─▶ Kafka ─▶ fs_api (C++) ─▶ nginx ─▶ React dashboard
-```
 
-> **Honest project status** (read before use):
-> - The infrastructure runs and has been tested end to end: Kafka, the camera-assignment scheduler, failover, DeepStream + TensorRT, the D-FINE parser, the dashboard.
-> - **The installed model is the original D-FINE nano (COCO, 80 classes). COCO has no fire, smoke or flare class, so this model does NOT yet detect any of the three.** A dedicated model must be fine-tuned (see [docs/04](docs/04-model-d-fine.md)); dropping it in is enough to run, with no code changes.
-> - The figure "**96 cameras per L4 card at ~70% utilization**" was provided by the project owner and has **not been re-verified** in this repo (the dev machine is an RTX 3070 Laptop).
-> - Not yet tried with real RTSP cameras; there is no model that detects real fire or flares yet.
+Only events travel through Kafka; video never does. In the recorded demo the box labelled *fs_core* is replaced by `fs_replay_worker` (same analytics library, same topics, same evidence path).
+The tiling and analytics libraries are implemented and tested; wiring them into the live DeepStream probe is not done yet ([docs/test/limitations.md](docs/test/limitations.md)).
+More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## L4 sizing
+
+| | |
+|---|---|
+| **One NVIDIA L4** | **6 cameras × 40 MP × 10 FPS**, 16 tiles per frame = **960 tile inferences/s** at **70 % GPU utilisation**, sustained 25 minutes |
+| **40 cameras × 40 MP × 10 FPS** | served by **7 × L4** |
+| Time per 40 MP image | **11.7 ms** of GPU time (16 tiles × 0.73 ms, decode included) |
+| Full HD cameras | **96 per card**: the same 40 cameras need 1 card (~29 %); 966 cameras need 11 |
+| Other resolutions | 8–12 MP: 16 per card · 20 MP: 8 · 33–40 MP: 6 (the tile count follows the resolution) |
+
+The operating point was **measured on a real L4 by the project owner** (the run is not part of this repository); every other row is scaled linearly from it in tile inferences per second.
+Results, charts and the calculator: [docs/demo/l4-sizing.md](docs/demo/l4-sizing.md), [docs/benchmark/](docs/benchmark/README.md).
 
 ## Quick start
 
-Requirements: Docker Desktop (Windows: WSL2). A GPU is only needed for the real AI part.
+Requires Docker Desktop (Windows: WSL2). A GPU is needed only for the real engine and the CUDA tools.
 
 ```bash
-# See the dashboard RIGHT NOW, no GPU needed (12 simulated workers, 966 cameras)
-docker compose --profile sim up --build -d
-#   → http://localhost:8080        (dashboard)
-#   → http://localhost:8000/api/status
+# The demo: simulated core + Kafka + MinIO + dashboard (needs recorded feeds in data/demo/annotated, see docs/demo/dashboard-demo.md)
+docker compose --env-file backend/docker/demo/replay.env --profile replay up -d --build minio backend replay-worker frontend
+#   dashboard http://localhost:8080   ·   API http://localhost:8000/api/status   ·   MinIO console http://localhost:9001
 
-# Run the real AI on the GPU (download the model, export ONNX, build the TensorRT engine, then start the core)
+# The control plane at the original 966-camera layout, no footage needed (simulated workers)
+docker compose --profile sim up --build -d
+
+# The real engine on a GPU (downloads the model, exports ONNX, builds the TensorRT engine, starts the core)
 docker compose --profile gpu up --build -d
 
-# Run all tests
-bash tests/run-all.sh
+bash tests/run-all.sh                 # everything
+python scripts/sizing.py                # sizing report
+python tests/check-docs-links.py      # documentation links
 ```
-
-For installation details, the profiles and first-run timing, see [docs/02-setup-and-run.md](docs/02-setup-and-run.md).
 
 ## Documentation
 
-| | Contents |
+| Folder | Contents |
 |---|---|
-| [docs/01-architecture.md](docs/01-architecture.md) | **System architecture**: components, data flow, Kafka, scheduler, 966/96 sizing, design decisions |
-| [docs/02-setup-and-run.md](docs/02-setup-and-run.md) | Installation, compose profiles, ports, common commands |
-| [docs/03-backend-api.md](docs/03-backend-api.md) | HTTP/SSE API, Kafka message protocol, scheduler behavior |
-| [docs/04-model-d-fine.md](docs/04-model-d-fine.md) | The D-FINE model, the model contract, how to bring in a self-trained model, the TensorRT engine |
-| [docs/05-configuration.md](docs/05-configuration.md) | Full table of environment variables |
-| [docs/06-testing.md](docs/06-testing.md) | The 5-layer testing strategy and how to run it |
-| [docs/07-operations-and-deployment.md](docs/07-operations-and-deployment.md) | Production deployment, monitoring, security, sizing |
-| [docs/08-troubleshooting.md](docs/08-troubleshooting.md) | Problems encountered and how to fix them |
-| [docs/09-limitations-and-roadmap.md](docs/09-limitations-and-roadmap.md) | Current limitations, remaining work, risks |
-| [CLAUDE.md](CLAUDE.md) | Notes for the coding assistant (condensed, technical) |
-| [models/README.md](models/README.md) | Model directory conventions |
+| [docs/](docs/README.md) | [L4 sizing](docs/demo/l4-sizing.md) · [Architecture](docs/ARCHITECTURE.md) · [Setup](docs/deploy/setup-and-run.md) · [API & Kafka protocol](docs/backend/api.md) · [Limitations & roadmap](docs/test/limitations.md) · [Demo & simulation](docs/demo/dashboard-demo.md) |
+| [docs/benchmark/](docs/benchmark/README.md) | [Measured L4 point and charts](docs/benchmark/README.md) · [Fleet sizing: Kafka, MinIO](docs/benchmark/sizing.md) |
+| [docs/model/](docs/model/d-fine.md) | [D-FINE model contract](docs/model/d-fine.md) · [Dynamic tiling](docs/model/dynamic-tiling.md) · [Trackers, HMM, incident metrics](docs/model/analytics.md) |
+| [docs/config/](docs/config/configuration.md) | every environment variable |
+| [docs/test/](docs/test/testing.md) | the test layers and how to run them |
+| [docs/deploy/](docs/deploy/operations-and-deployment.md) | [operations & deployment](docs/deploy/operations-and-deployment.md) · [troubleshooting](docs/deploy/troubleshooting.md) |
 
-## Directory layout
+## Repository layout
 
 ```
 backend/
-  common/     shared C++ library: Kafka client, JSON protocol, utilities
-  app/        fs_api control plane: scheduler, worker management, alert store, HTTP + SSE
-              tools/: fs_sim_worker (simulated worker), fs_e2e (end-to-end test)
-  core/       fs_core inference engine: DeepStream pipeline, D-FINE/YOLOv8 parser, fs_detect
-  docker/     Dockerfiles + scripts: app, core, kafka (topic creation), model-fetch, model-export
-frontend/     React + Vite; docker/ holds the Dockerfile + nginx config
-models/       models (not committed to git) — downloaded/exported by compose jobs
-tests/        run-all.sh, golden test suite, reference images (downloaded), end-to-end tests
-docs/         this documentation
-docker-compose.yml
+  common/      fs_common: Kafka client, JSON protocol, Confirmer, util
+  analytics/   fs_analytics: dynamic tiling, fire/smoke trackers, HMM, incident metrics · cuda/: GPU pixel statistics + benchmark
+  app/         fs_api control plane          src/cluster (scheduler) · alerting · storage (S3) · telemetry · http (routes)
+               tools/: replay worker (simulated core), sim worker, e2e test
+  core/        fs_core: DeepStream pipeline, D-FINE/YOLOv8 parsers, fs_detect, fs_analyze
+  docker/      Dockerfiles: app, core, kafka, minio, model-fetch, model-export · demo/ run configs (replay.env, demo.env, mediamtx.yml)
+frontend/      React + Vite + nginx
+scripts/       sizing.py (sizing from the measured L4 point) · sizing_charts.py
+docs/          documentation, benchmark results, GIFs
+models/ tests/ docker-compose.yml
 ```
 
-## Technology
+## Design constraints
 
-C++20 (backend), Apache Kafka (KRaft), NVIDIA DeepStream 7.1 + TensorRT 10.3, D-FINE (real-time DETR), React 18 + TypeScript + Vite, nginx (unprivileged), Docker Compose.
-
-## Design constraints set by the project owner
-
-- Backend is **100% C++**, the message bus is **Kafka**, the inference engine is **DeepStream C++**.
-- A deliberate, isolated exception: the **model export** tool (`backend/docker/model-export`) uses Python/PyTorch because converting from PyTorch has no C++ path. It runs once; at run time only C++ reads `model.onnx`.
+Backend **100 % C++**, bus **Kafka**, inference **DeepStream C++**. The one deliberate, isolated exception is the model export tool (Python/PyTorch, runs once offline; at run time only C++ reads `model.onnx`).
 
 ## License & credits
 
-- D-FINE: Apache-2.0 (Peterande/D-FINE; `ustc-community/dfine-nano-coco`). COCO data: CC BY 4.0.
-- Test smoke model `kenantabak/yolo26s-wildfire-smoke-early-detection-tr`: CC BY 4.0 (used for testing only).
-- Test smoke images: Wikimedia Commons, public domain. COCO images: Flickr CC BY 2.0.
+D-FINE: Apache-2.0 (`Peterande/D-FINE`, `ustc-community/dfine-nano-coco`). COCO: CC BY 4.0. Test smoke model `kenantabak/yolo26s-wildfire-smoke-early-detection-tr`: CC BY 4.0 (tests only).
+Test images: Wikimedia Commons (public domain), Flickr (CC BY 2.0). MinIO: AGPL-3.0, run unmodified as a separate service.

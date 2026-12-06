@@ -1,4 +1,4 @@
-# 06 — Testing
+# — Testing
 
 One command runs everything: **`bash tests/run-all.sh`** (Git Bash / WSL / Linux). Logs for each layer are in `tests/.logs/`.
 
@@ -9,17 +9,26 @@ bash tests/run-all.sh --skip-e2e       skip e2e (~2–3 minutes)
 bash tests/run-all.sh --only golden    a single layer: static | unit | frontend | e2e | golden
 ```
 
-## 1. Five layers
+## Five layers
 
 | # | Layer | What it checks | Needs GPU | Time (warm cache) |
 |---|---|---|---|---|
-| 1 | **static** | `docker compose config` is valid; syntax of every shell script; format of `*.lock` files (5 fields, valid sha256); no CRLF in scripts that run in Linux containers | no | a few seconds |
+| 1 | **static** | `docker compose config` is valid; syntax of every shell script; format of `*.lock` files (5 fields, valid sha256); no CRLF in scripts that run in Linux containers; **every relative link and #anchor in every markdown file resolves** (`tests/check-docs-links.py`) | no | a few seconds |
 | 2 | **unit** | `ctest` **runs right inside `docker build`** (a failing test ⇒ the image is not produced) | no | a few seconds to a few minutes |
 | 3 | **frontend** | `tsc -b` + `vite build` + blocks inline `<script>` (CSP) | no | a few seconds |
 | 4 | **e2e** | the control plane through **real Kafka + the real backend** with 12 virtual workers | no | ~2–3 minutes |
+| 4b | **cuda** | the CUDA pixel-metrics kernels give **exactly** the CPU reference's counters (`fs_cuda_check --selftest`) | yes | a few seconds |
 | 5 | **golden** | the model on **real images** through the **exact production pipeline** + negative controls | yes | a few tens of seconds (engine cached) |
 
-### 1.1 Unit layer (C++)
+### Unit layer (C++)
+
+| Suite | What it checks |
+|---|---|
+| `backend/analytics/tests` (`analytics_tests`) | **16 deterministic test functions**: the fire/smoke analytics, the pixel rules and **dynamic tiling** (tile counts 1/6/15/16 for 2/8/33/40 MP, the 16 cap, full coverage of the frame, overlap, near-square tiles, duplicate removal and re-joining of an object cut by a tile border). The analytics part: a static lamp scoring 0.86 for 60 s never alerts; a flickering, growing flame alerts after ~1 s (not before 0.9 s, not after 2 s); a 3-frame burst never alerts; smoke needs ~2 s; growth (+25 %/s) and spread speed are recovered; duration and "ended"; stable ids under jitter, two flames stay two tracks; fragmented smoke merges; escalation to critical exactly once; a fast-spreading small flame is critical at the first alert; severity rules; same alert time at 10 and 30 fps; 10⁶ HMM updates stay finite and evidence can be overturned both ways; the pixel rules on hand-made pixels (flame, white core, grey, dark, pure-white lamp, red shirt). Details: [../model/analytics.md](../model/analytics.md) |
+| `fs_cuda_check --selftest` (GPU, stage `cuda`) | random frames with flame/white/grey/dark blobs, 35 ROIs per frame (1-pixel corners, a row, a column, the full frame), 4 consecutive frames (real motion history), 4 sizes incl. 1001×333 (scalar path): **every GPU counter equals the CPU reference**; `resetHistory()` suppresses motion on the next frame |
+| `backend/app/tests` — S3 / evidence / Kafka log | SHA-256 (FIPS vectors, a two-block message, 1000×'a'), HMAC-SHA256 (RFC 4231), **AWS Signature V4 against the example published in AWS's documentation**; the detection message round-trips `evidence_key`, `box` and the incident metrics; old messages without them stay valid; the Kafka log is bounded and newest-first |
+
+The older suites:
 
 | Suite | What it checks |
 |---|---|
@@ -27,7 +36,7 @@ bash tests/run-all.sh --only golden    a single layer: static | unit | frontend 
 | `core_tests` | `Confirmer` (≥3 frames/3 seconds, cooldown, escalation, forgetting a camera), severity levels, URI mapping, template rendering (unknown variable = error, comments copied verbatim), label counting, **engine fingerprint**, **adopting/discarding the default engine** |
 | `parser_tests` | D-FINE and YOLOv8 parsers on **synthetic tensors**: decode maths, per-class threshold, edge clipping, dropping degenerate boxes, top-K limit, with/without batch dimension, transposed layout; **rejects** class-count mismatch / missing output / scores that are logits |
 
-### 1.2 e2e layer (`backend/app/tools/e2e.cpp` → `fs_e2e`)
+### e2e layer (`backend/app/tools/e2e.cpp` → `fs_e2e`)
 
 The program plays the role of **12 virtual workers**: it sends heartbeats to `fs.heartbeats`, **reads `fs.assignments` independently of the API**, sends detections to `fs.detections`, then checks through HTTP/SSE and through Kafka. 12 scenarios, 67 checks:
 
@@ -46,7 +55,7 @@ The program plays the role of **12 virtual workers**: it sends heartbeats to `fs
 
 **Preconditions:** the backend has **no other workers** (no sim-worker/core) and uses shortened timings — `run-all.sh` presets `WORKER_TIMEOUT=6 REBALANCE_DEBOUNCE=1 ALERT_COOLDOWN=5`, stops the running stack by itself and brings up a clean one (**the e2e layer stops the running UI stack**).
 
-### 1.3 Golden layer (`backend/core/tools/fs_detect.cpp`)
+### Golden layer (`backend/core/tools/fs_detect.cpp`)
 
 `fs_detect` feeds **real images** through the **exact production pipeline and configuration**: the same `Config`, the same rendered nvinfer config, the same parser, the same TensorRT engine. The assertion suites are in `tests/golden/*.txt`:
 
@@ -82,14 +91,14 @@ The reference images are sha256-pinned in `tests/fixtures.lock` and downloaded i
 
 A golden suite that never fails is worthless; this step proves it can "bite". The engine is unchanged (preprocessing lives outside the engine), so it is very fast.
 
-## 2. Adding a golden test for a new model (fire/smoke/flare)
+## Adding a golden test for a new model (fire/smoke/flare)
 
 1. Pick a few real images: with fire, with smoke, with flares, and **hard negative images** (floodlights, red shirts, glaring sunlight). Add them to `tests/fixtures.lock` (URL + sha256 + size) or place them locally.
 2. Get reference boxes/scores **independent of the pipeline** (PyTorch/ONNX Runtime on the same images).
 3. Write `tests/golden/<model_name>.txt`.
 4. `MODEL_NAME=<name> GOLDEN_SUITE=<name> docker compose --profile test run --rm model-golden`.
 
-## 3. What is NOT tested
+## What is NOT tested
 
 - Real RTSP cameras (only tried with video files).
 - Detection of real **fire** and **flares** (no model yet; only smoke through the test-subject model).
@@ -98,7 +107,7 @@ A golden suite that never fails is worthless; this step proves it can "bite". Th
 - The frontend in a real browser (only type-check + build; no UI tests).
 - Security configuration in a real network environment.
 
-## 4. Pitfalls hit while writing tests (so they are not repeated)
+## Pitfalls hit while writing tests (so they are not repeated)
 
 - **Still images** must go through `jpegparse ! nvjpegdec`; software `jpegdec` into `nvstreammux` ⇒ `no valid frames found`.
 - `gst_parse_launch` returns a **half-built pipeline** on a syntax error unless `GST_PARSE_FLAG_FATAL_ERRORS` is used — this once caused an infinite wait.

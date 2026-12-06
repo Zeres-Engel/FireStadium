@@ -1,8 +1,8 @@
-# 05 — Configuration reference
+# — Configuration reference
 
 All configuration is via **environment variables**. With `docker compose`, set them before the command or in a `.env` file at the repository root; compose passes them down to the containers. The defaults below are the **code** defaults (unless noted otherwise).
 
-## 1. Shared / sizing
+## Shared / sizing
 
 | Variable | Default | Used in | Meaning |
 |---|---|---|---|
@@ -12,7 +12,7 @@ All configuration is via **environment variables**. With `docker compose`, set t
 | `CORE_REPLICAS` | `12` | compose | number of core processes (= 11 minimum + 1 N+1 spare) |
 | `SIM_REPLICAS` | `12` | compose | number of simulator workers |
 
-## 2. Control plane — `fs_api`
+## Control plane — `fs_api`
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -23,7 +23,7 @@ All configuration is via **environment variables**. With `docker compose`, set t
 | `MAX_SSE_CLIENTS` | `64` | maximum number of SSE clients (beyond that ⇒ `503`) |
 | `HTTP_THREADS` | `96` | HTTP threads; **each SSE client holds one thread**, so this must be ≥ `MAX_SSE_CLIENTS` + room for regular requests |
 
-## 3. Core — `fs_core`
+## Core — `fs_core`
 
 ### Identity, network, camera sources
 
@@ -77,7 +77,7 @@ All configuration is via **environment variables**. With `docker compose`, set t
 | `CONFIRM_WINDOW_MS` | `3000` | …within this window |
 | `COOLDOWN_MS` | `10000` | pause between two alerts (camera × type), unless severity increases |
 
-## 4. Kafka and the topic-creation job (`kafka-init`)
+## Kafka and the topic-creation job (`kafka-init`)
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -85,6 +85,11 @@ All configuration is via **environment variables**. With `docker compose`, set t
 | `KAFKA_MIN_ISR` (compose) → `MIN_ISR` | `1` | `min.insync.replicas`. **Production: 2** (must be ≤ REPLICATION, the script checks) |
 | `DETECTION_PARTITIONS` | `12` | number of `fs.detections` partitions |
 | `HEARTBEAT_PARTITIONS` | `3` | number of `fs.heartbeats` partitions |
+| `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` / `S3_REGION` (api, replay worker) | `http://minio:9000` / – / – / `evidence` / `us-east-1` | object storage for alert evidence; without keys the API cannot serve evidence and the replay worker sends alerts without it |
+| `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` (compose) | `fsevidence` / `change-me-fs-evidence` | MinIO root credentials, also used by the API and the replay worker in the demo. **Change them** and use per-service accounts for anything shared |
+| `CLIPS_DIR` / `SAMPLE_FPS` / `CONFIRM_HITS` / `CONFIRM_WINDOW_MS` / `COOLDOWN_MS` (replay worker) | `/clips` / `6` / `3` / `3000` / `10000` | simulated core engine: clip directory, sampling rate, and the alert-confirmation rule (same defaults as `fs_core`) |
+| `BOX_PARTITIONS` / `BOX_RETENTION_MS` | `6` / `60000` | `fs.boxes` partitions and retention (live-view boxes) |
+| `BOX_FPS` (core) | `5` | max box messages per camera per second; `0` disables the live-view box stream |
 | `DETECTION_RETENTION_MS` | `604800000` | 7 days |
 | `HEARTBEAT_RETENTION_MS` | `300000` | 5 minutes |
 | `BOOTSTRAP` | `kafka:9092` | broker used to create topics |
@@ -92,7 +97,7 @@ All configuration is via **environment variables**. With `docker compose`, set t
 
 The partition count of a topic that **already exists** is not changed automatically (it can be increased but not decreased): the script warns on a mismatch so that per-key ordering is not broken. `fs.assignments` always has 1 partition, compacted.
 
-## 5. Frontend / nginx
+## Frontend / nginx
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -102,7 +107,7 @@ The partition count of a topic that **already exists** is not changed automatica
 
 The CSP currently allows: Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) and the demo video `www.w3schools.com` (a placeholder for the camera page — **remove once real streams exist**).
 
-## 6. Model and testing
+## Model and testing
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -113,7 +118,7 @@ The CSP currently allows: Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.c
 
 `model-export` takes command-line arguments: `--source <HF directory or repo id>`, `--out <output directory>`, `--size 640`, `--opset 17`, `--dynamic-hw`, `--force`.
 
-## 7. Formulas worth remembering
+## Formulas worth remembering
 
 ```
 Minimum number of cards = ceil(TOTAL_CAMERAS / CAMERAS_PER_GPU)           (966/96 → 11)

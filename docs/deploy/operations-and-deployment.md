@@ -1,8 +1,8 @@
-# 07 — Operations and production deployment
+# — Operations and production deployment
 
 > **Honest scope:** the repo has verified running on **a single machine** (Docker Compose). The "multi-host deployment", "3-broker Kafka" and "network security" sections below are **design recommendations** that have **not been run** in this repo. Items that have been verified are marked explicitly.
 
-## 1. Checklist before going live in a real stadium
+## Checklist before going live in a real stadium
 
 | # | Task | Why | Status |
 |---|---|---|---|
@@ -14,7 +14,7 @@
 | 6 | **Monitoring + alerting** (metrics, infrastructure dashboard) | today there is only `/api/status` and logs | **not yet** |
 | 7 | Test with **real RTSP cameras**, network loss, flaky cameras | only video files have been tried | **not yet** |
 
-## 2. Proposed deployment model
+## Proposed deployment model
 
 ```
 ┌─ GPU host A (L4 × N) ─┐  ┌─ GPU host B ─┐      ┌─ Control host ─────────────┐
@@ -28,13 +28,13 @@
 - Each container needs a **unique `WORKER_ID`** (the default hostname already differs between replicas; set it explicitly when running by hand).
 - **Bind-mount `models/`** on every host. A TensorRT engine **depends on the GPU architecture + TensorRT version**: build it with the `model-prepare` job **on the target host itself** (do not copy an engine from an Ampere laptop to an Ada L4).
 - `fs_core` needs **network access to the cameras** and to **Kafka**; it does not need access to the API.
-- The API (`fs_api`) is currently **a single instance**; put it behind nginx. It does not scale horizontally (see [09](09-limitations-and-roadmap.md)).
+- The API (`fs_api`) is currently **a single instance**; put it behind nginx. It does not scale horizontally (see [09](../test/limitations.md)).
 
 ### Bandwidth and decoding (back-of-the-envelope; needs real stadium numbers)
 
 966 streams × the bitrate of each stream. Illustrative example, **not a measurement**: 2–4 Mbps/stream ⇒ roughly 1.9–3.9 Gbps in total into the GPU hosts, ~160–320 Mbps per card (96 streams). Check the **NVDEC** limits of the L4 in NVIDIA's documentation and measure in practice; this is one of the potential bottlenecks beyond inference (see section 5).
 
-## 3. Production Kafka
+## Production Kafka
 
 Recommended configuration (not run):
 
@@ -45,9 +45,9 @@ Recommended configuration (not run):
 - `fs.assignments` **must have 1 partition and be compacted** (the job checks this itself and fails if not).
 - Capacity: alerts are sparse (a few tens to a few hundred bytes per message), heartbeats are 12 workers × 1 message/5 seconds ⇒ small; 7-day retention is negligible.
 
-## 4. Monitoring
+## Monitoring
 
-### 4.1 Existing observation points
+### Existing observation points
 
 | Source | What to look at |
 |---|---|
@@ -57,7 +57,7 @@ Recommended configuration (not run):
 | Docker health | backend (`fs_api --health`), frontend (`/healthz`), core ("alive" file), kafka |
 | nginx log (stdout) | `rt=` processing time, `urt=` upstream time |
 
-### 4.2 Recommended alert thresholds
+### Recommended alert thresholds
 
 | Condition | Level | Meaning |
 |---|---|---|
@@ -70,9 +70,9 @@ Recommended configuration (not run):
 | no alerts at all for a long time | info | may be normal, but a "canary" is needed to be sure the system is still alive |
 | `fps_total` / camera count below the desired rate | medium | pipeline congestion (nvinfer/decoder) |
 
-> Prometheus-style metrics export does not exist yet. Adding a `/metrics` endpoint is a proposed task (see [09](09-limitations-and-roadmap.md)).
+> Prometheus-style metrics export does not exist yet. Adding a `/metrics` endpoint is a proposed task (see [09](../test/limitations.md)).
 
-## 5. Sizing and bottlenecks
+## Sizing and bottlenecks
 
 Capacity is set by the **number of cameras per card** (96). Between "96 cameras/card" and the real load there are other factors:
 
@@ -84,9 +84,9 @@ Capacity is set by the **number of cameras per card** (96). Between "96 cameras/
 | `BATCH_SIZE` | a large batch raises throughput, but costs GPU memory and engine build time | default = 96 |
 | Mux resolution | `MUX_WIDTH×MUX_HEIGHT` (default 1280×720) | lower it if the copy load needs to be reduced |
 
-Real measurements in the repo (dev machine RTX 3070 Laptop, **GPU only**, TensorRT FP16, D-FINE-N, batch 8): ~10 ms/batch ≈ **600 images/second**. The full pipeline with 4 simulated cameras runs at ~25 frames/second/camera (exactly real-time pace). **This is not an L4 figure** and not yet 96 cameras. Proposed validation procedure: run 96 real RTSP cameras on 1 L4 card with the real model, and record `gpu_util`, FPS, alert latency and offline cameras over ≥24 hours.
+Sizing (measured L4 operating point and how it scales): [../demo/l4-sizing.md](../demo/l4-sizing.md). Proposed validation on a new site: run the planned cameras on one L4 with the real model and record `gpu_util`, per-camera FPS and the number of tile inferences per second, then compare with the 960/s at 70 % operating point.
 
-## 6. Daily operations
+## Daily operations
 
 ### Stop / start
 ```bash
@@ -97,7 +97,7 @@ docker compose ps                             # status + health
 `stop_grace_period`: core 30 seconds (producer flush up to 10 seconds), backend 20 seconds, kafka 60 seconds.
 
 ### Replacing the model
-See [04 §4](04-model-d-fine.md#4-bringing-in-your-own-firesmokeflare-model). Summary: drop in `models/<name>/`, set `MODEL_NAME=<name>`, run `up` — the `model-prepare` job builds the new engine (a few minutes) **before** core starts; the engine name contains a hash, so an old engine cannot be mistaken for the new one. To reduce disruption in a multi-host deployment: run `model-prepare` on each host first, then restart the cores one by one in a rolling fashion (the system tolerates losing 1 card thanks to N+1).
+See [bringing in your own model](../model/d-fine.md#bringing-in-your-own-firesmokeflare-model). Summary: drop in `models/<name>/`, set `MODEL_NAME=<name>`, run `up` — the `model-prepare` job builds the new engine (a few minutes) **before** core starts; the engine name contains a hash, so an old engine cannot be mistaken for the new one. To reduce disruption in a multi-host deployment: run `model-prepare` on each host first, then restart the cores one by one in a rolling fashion (the system tolerates losing 1 card thanks to N+1).
 
 ### Losing one card / one host
 Automatic: after ≤15 seconds the API considers the worker dead and its cameras move to a surviving worker; a `tombstone` cleans up the old assignment. With 12 cards down to 11, **losing yet another card** leaves cameras with no owner (`cameras_unassigned`) — that is the moment for an urgent alert.
@@ -110,7 +110,7 @@ The alert history and the `handling/resolved` state are lost; workers re-registe
 - The `kafka-data` volume (if the 7-day alert history must be kept).
 - `tests/fixtures.lock` and `models.lock` are already in git.
 
-## 7. Security: current state and required work
+## Security: current state and required work
 
 | Item | Current state | Recommendation |
 |---|---|---|
@@ -124,7 +124,7 @@ The alert history and the `handling/resolved` state are lost; workers re-registe
 | CSP | allows `w3schools.com` for the demo video | remove once real streams exist |
 | Model repository | `models.lock` pins commit + sha256 | keep; check the license of each new model |
 
-## 8. Upgrading the system
+## Upgrading the system
 
 - **C++ images**: tests run inside `docker build`; if a test fails, no image is produced. Run `bash tests/run-all.sh` before deploying.
 - **DeepStream/TensorRT**: upgrading a version ⇒ rebuild **all** engines; re-run the golden suite.
